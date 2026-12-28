@@ -3,3 +3,11 @@
 - [`rig.md`](rig.md) — the Pi 400 on the bench: power, serial, loading a program over USB, the Zero.
 - [`building.md`](building.md) — the tools, and building each part from source.
 - [`aspis.md`](aspis.md) — what ASPIS is, and what its kernel needs from whatever boots it.
+
+**More on Raspberry Pis is in stage0's docs,** the project this one grew out of, beside it at
+`../stage0` ([GitHub](https://github.com/middelkoopt/stage0)). Read them when the task touches:
+
+- [`docs/pi.md`](../../stage0/docs/pi.md) — the bootloader: boot order, netboot, netconsole,
+  EEPROM updates, booting a Zero over USB.
+- [`docs/lab.md`](../../stage0/docs/lab.md) — the human's lab: a second Pi 400 (`k400`), with
+  network boot, remote power and a serial console; and why serial between powered boards is risky.
