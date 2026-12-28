@@ -28,6 +28,10 @@ tools/load.sh build/hello      # then unplug the Pi 400's USB-C cable and plug i
   beside it. With loose files the transfer stops after `start4.elf` and `fixup4.dat`.
 - **`rpiboot` insists on a first-stage file,** which this boot never sends: an empty
   `bootcode4.bin` does. The ones in `usbboot`'s `recovery` folders flash the EEPROM.
+- **From plugging in to our program is about 14 s:** 9 s for the bootloader to look at the SD card
+  and give up on it, then USB, where a 16 MB `boot.img` takes 2 s.
+- **The bootloader and `start4.elf` log to serial** (`BOOT_UART=1`, `uart_2ndstage=1`): what each
+  tried, found and loaded. `Customer key hash 0000…` there says that no signing key is in OTP.
 - **The firmware enters the program** at EL2, at `0x80000`, with the device tree's address in
   `x0`.
 

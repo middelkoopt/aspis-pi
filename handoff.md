@@ -6,9 +6,6 @@ Where work stands on booting ASPIS on a Raspberry Pi 400 without UEFI.
 on the serial port ([rig](docs/rig.md)). Nothing of ASPIS or Trusted Firmware-A has run on it yet;
 both build on the Mac ([building](docs/building.md)).
 
-`hello` ran with the boot files of Raspberry Pi OS 2026-12-24. `tools/firmware.sh` now pins
-Raspberry Pi's own release, whose two board files (`.dtb`) differ: not yet booted.
-
 ## Open decisions
 None. Nicole Roy, ASPIS's author, is a colleague of the human's, not involved in this so far. Two
 things will be worth raising, by the human: the kernel accepting devices under `/soc`, and a boot route
@@ -21,8 +18,7 @@ without UEFI, which her ADR 0006 rules out today.
    human's go-ahead.
 3. ROADMAP step 1: `hello` under `bl31.bin` (`armstub=bl31.bin`, `enable_gic=1`). Print the
    device tree's `psci` node, start a second core with `CPU_ON`, and restart with `SYSTEM_RESET`
-   when a key is typed, so that new builds load without replugging. It also shows the bootloader's
-   own log, which hasn't been seen yet.
+   when a key is typed, so that new builds load without replugging.
 4. ROADMAP step 2, the loader, first with the kernel alone.
 
 The bench: the PiUART on the Pi 400, both on the Mac; the 128 GB card, only a bootloader card, can
