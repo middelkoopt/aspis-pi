@@ -2,7 +2,8 @@
 
 - [`rig.md`](rig.md) — the Pi 400 on the bench: power, serial, loading a program over USB, the Zero.
 - [`building.md`](building.md) — the tools, and building each part from source.
-- [`aspis.md`](aspis.md) — what ASPIS is, and what its kernel needs from whatever boots it.
+- [`aspis.md`](aspis.md) — what ASPIS is, what its kernel needs from whatever boots it, and our
+  loader.
 
 **More on Raspberry Pis is in stage0's docs,** the project this one grew out of, beside it at
 `../stage0` ([GitHub](https://github.com/middelkoopt/stage0)). Read them when the task touches:

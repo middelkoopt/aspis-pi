@@ -1,0 +1,37 @@
+#!/bin/sh
+# Makes the boot folder tools/load.sh loads: a program of ours under Trusted Firmware-A.
+# tools/bootimg.sh <program.bin> <folder> [config.txt line]...
+set -eu
+prog=$(realpath "$1")
+mkdir -p "$2"
+out=$(realpath "$2")
+shift 2
+cd "$(dirname "$0")/.."
+tools/firmware.sh
+[ -e build/bl31.bin ] || tools/tfa.sh
+fw=build/firmware files=$out/files
+rm -rf "$files" "$out/boot.img"
+mkdir -p "$files/overlays"
+cp "$prog" "$files/program.bin"
+cp build/bl31.bin "$fw/start4.elf" "$fw/fixup4.dat" "$fw/bcm2711-rpi-400.dtb" "$fw/bcm2711-rpi-4-b.dtb" "$files/"
+cp "$fw/overlays/disable-bt.dtbo" "$fw/overlays/overlay_map.dtb" "$fw/overlays/README" "$files/overlays/"
+cat >"$files/config.txt" <<'CFG'
+arm_64bit=1
+armstub=bl31.bin
+enable_gic=1
+kernel=program.bin
+enable_uart=1
+uart_2ndstage=1
+dtoverlay=disable-bt
+CFG
+for line; do echo "$line" >>"$files/config.txt"; done
+# The bootloader takes everything in one FAT image, boot.img; loose files over USB stop after
+# start4.elf.
+mformat -C -i "$out/boot.img" -T 32768 -h 8 -s 32 -c 2 ::
+mcopy -s -i "$out/boot.img" "$files"/* ::
+rm -r "$files"
+printf 'boot_ramdisk=1\nuart_2ndstage=1\n' >"$out/config.txt"
+# rpiboot wants a first stage in the folder, though a Pi whose bootloader asks (BOOT_ORDER 3) is
+# sent none. Empty, because the ones in usbboot flash the EEPROM.
+: >"$out/bootcode4.bin"
+ls -l "$out"

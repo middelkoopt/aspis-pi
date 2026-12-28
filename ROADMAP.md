@@ -9,12 +9,27 @@ Planned, not built. Facts marked *untested* come from documentation or source on
 
 - **`bl31.bin`** is Trusted Firmware-A, unmodified. ASPIS starts cores and resets only through
   PSCI (its ADR 0052), which the Pi's default armstub doesn't offer.
-- **The loader** is ours. It does what the UEFI stub in `aspis.efi` does: checks the initial
-  image's digest, places the kernel and the root server, writes the boot information (ADR 0041).
+- **The loader** is ours, `boot/rpi4` in ASPIS's tree ([as built](docs/aspis.md#our-loader)). Still
+  to come of what the UEFI stub in `aspis.efi` does: checking the initial image's digest and placing
+  the root server.
 - **The device tree:** ASPIS refuses a UART or interrupt controller under `/soc`, where the Pi
   has both. The loader passes a small tree of its own until the kernel reads `ranges`.
 - **One artifact:** everything ships in one `boot.img`, in development too, so that signing it
   later changes nothing else.
+
+## Upstream
+
+What is ASPIS's goes on branches of ASPIS, in `aspis/`, written to its rules from the start: host tests,
+no panic on bad input, little `unsafe`, repeatable builds. This repo keeps the rig, the boot image, the
+board tests and our working notes. To offer, by the human, one change to a pull request:
+
+1. **The kernel reads addresses through a bus's `ranges`,** so that it takes the Pi's own `/soc`. ASPIS's
+   plan for the Pi 4 (its chunk C63) meets the same tree under UEFI, so this changes no decision.
+2. **The decision to allow a boot without UEFI** (its ADRs 0006 and 0041), for Nicole Roy to take. The
+   human raises it once there is solid progress to show, such as drivers.
+3. **The loader,** with the code it shares with the UEFI stub moved to a crate of its own.
+
+The bring-up is worth doing whether or not the loader lands. If it doesn't, nobody has to maintain it.
 
 ## Trust
 
@@ -43,18 +58,19 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **Loader:** ASPIS's "first light" on serial, four cores up: the kernel alone, then with the
-   initial image, which the boot information makes optional.
-2. **Signed path:** the same `boot.img`, signed with a development key; a changed byte is refused.
-3. **Later:** screen, USB storage from the Zero, a TPM.
-
-**Before relying on TF-A:** it warns at boot that its workaround for Cortex-A72 erratum 1319367 is
-missing from the build. Find out whether ASPIS needs it.
+1. **The initial image:** the loader checks its digest and places the root server; four cores up, and
+   the root server starts. It will likely want the caches on, to hash the image in good time.
+2. **What a node needs of a Pi:** ASPIS has no driver for one. Which come first is open.
+3. **Signed path:** the same `boot.img`, signed with a development key; a changed byte is refused.
+4. **Review against ASPIS's bar:** fuzz targets for what the loader parses, its `unsafe` code, the
+   digest check, signing, repeatable builds, and what is trusted without being checked (the Pi's
+   firmware, TF-A).
+5. **Later:** screen, USB storage from the Zero, a TPM.
 
 **JTAG comes in at the first silent failure,** not before: serial may be enough.
 
 **Strip ASPIS's files for loading:** without debug information the kernel goes from 11 MB to
-1.3 MB and the initial image from 73 MB to 8.3 MB (production build of `5779efe`). Stripping
+1.6 MB and the initial image from 73 MB to 8.3 MB (production build of `5779efe`). Stripping
 changes the image's digests, so the build makes a new image rather than editing one.
 
 ## Decided against

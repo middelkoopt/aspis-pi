@@ -30,9 +30,17 @@ hello/build.sh
 tools/load.sh build/hello      # then type r on the console, or replug the Pi 400's USB-C cable
 ```
 
-**`hello` resets the board when `r` is typed,** by Trusted Firmware-A's `SYSTEM_RESET`, and the board
-then waits on USB as after a replug: about 10 s from the key to the new program. A program that
-doesn't listen for a key, or has crashed, needs the replug.
+Or in one step, with a deadline: `tools/run.sh build/hello 'hello 2:'` resets, loads, waits for the
+text and prints what was said. It needs the console running.
+
+**Three things bring the board back to waiting on USB:**
+
+- **`r` typed at `hello`,** which calls Trusted Firmware-A's `SYSTEM_RESET`: about 10 s from the key to
+  the new program.
+- **The watchdog.** With `kernel_watchdog_timeout=15` in `config.txt` the firmware starts it, and the
+  board resets 15 s after the program starts, whatever it does by then. ASPIS's boot folder has it, as
+  its kernel listens for no key. For `hello`: `hello/build.sh kernel_watchdog_timeout=15`.
+- **A replug,** for a program that crashed without either.
 
 - **Everything goes in one `boot.img`,** a FAT16 image, with `boot_ramdisk=1` in a `config.txt`
   beside it. With loose files the transfer stops after `start4.elf` and `fixup4.dat`.

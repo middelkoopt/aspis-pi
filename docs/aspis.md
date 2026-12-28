@@ -1,7 +1,7 @@
 # ASPIS, as something to boot
 
-What a loader must know, read from ASPIS's source at `5779efe`; none of it is tested on a Pi. Paths
-are in `~/src/ASPIS`; ADRs are its decision records, `docs/decisions/`.
+What a loader must know, read from ASPIS's source at `5779efe`, and the loader we have. Paths are in
+`aspis/`, our clone; ADRs are its decision records, `docs/decisions/`.
 
 > Last verified: 2026-12-28
 
@@ -18,6 +18,35 @@ up:
 On UEFI, a stub inside `aspis.efi` puts these in memory and enters the kernel. Our loader takes the
 stub's place; the kernel uses no UEFI once it runs (ADR 0039).
 
+**Nothing in it is proven,** and it says so (ADR 0047, Consequences): seL4's proofs are of seL4's C
+code. What it rests on is tests, fuzzing, model checking of its concurrent protocols in TLA+, and
+Rust's memory safety.
+
+## Our loader
+
+`boot/rpi4` in the clone, on the branch `rpi4-boot`; `src/main.rs` says how it works. It hands over
+the kernel alone, with no initial image. On a Pi 400 the kernel then finds its 3.9 GB of RAM, sets up the
+interrupt controller, the timer and the scheduler on one core, and panics with "the initial image has
+no root-server entry", as it must.
+
+| Address | Holds |
+| --- | --- |
+| `0`-`0x80000` | Trusted Firmware-A |
+| `0x80000` up | the loader, with the kernel's ELF inside; free once the kernel runs |
+| `0x2000000` | the kernel, 2.5 MB |
+| `0x4000000` | the boot information, 64 KiB, then the device tree |
+
+- **It uses the UEFI stub's `elf.rs` and `handoff.rs`** where they are, unchanged.
+- **Its device tree and memory map are tested on the Mac** with the crates the kernel reads them with
+  (`tests/handover.rs`).
+- **The memory map leaves no gap below the device registers:** the kernel gives any address the map
+  leaves out to user space as a device's, and the Pi's tree shows the VideoCore's RAM only by leaving
+  it out.
+- **The kernel's first line comes 1.3 s after the loader's last.** It zeroes all free RAM before it says
+  anything, at about 3 GB/s; with 1 GB (`total_mem=1024` in `config.txt`) it takes 0.3 s.
+- **It runs with the MMU off,** where unaligned accesses and atomics fault. An exception at EL2 is
+  printed.
+
 ## The hand-off (ADR 0041)
 
 The kernel is entered at its physical entry point:
@@ -29,7 +58,8 @@ The kernel is entered at its physical entry point:
 
 **The boot information** is a header (`ASPISBI\0`) and tagged records. Only the memory map and the
 kernel's placement are required by the format, but the kernel stops without a device tree. With no
-root server record it starts no root server, so the kernel can be tried alone.
+root server record it panics before it starts the other cores (`root::start_thread`), so four cores
+need the initial image.
 
 **What to read and reuse:** the stub, `boot/stub/src/main.rs` (`run` is the whole sequence),
 `handoff.rs` (leaving EL2, cleaning caches), `elf.rs` and `root.rs`; and the crates `bootinfo` (has
@@ -65,7 +95,7 @@ From its device tree, translated to physical addresses, and Trusted Firmware-A's
 | GIC-400 distributor | `0xff841000`, `0x1000` | |
 | GIC-400 CPU interface | `0xff842000`, `0x2000` | then `0xff844000` and `0xff846000`, `0x2000` each |
 | Timer | | PPIs 13, 14, 11, 10, level low; 54 MHz |
-| RAM | from the firmware's tree | the file's `memory` node is empty; the firmware fills it in |
+| RAM | `0`-`0x3b300000`, `0x40000000`-`0xfc000000` | as the firmware fills in the tree's `memory` node, which is empty in the file; the VideoCore has the 77 MiB between |
 
 The board's name, `raspberrypi,400`, isn't in the kernel's table of timings, which has only the Pi
 4 B; an unlisted board gets the same unmeasured values.

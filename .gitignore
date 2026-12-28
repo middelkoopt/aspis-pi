@@ -1,4 +1,5 @@
 /build/
+/aspis/
 .DS_Store
 *.pem
 .secrets

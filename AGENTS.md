@@ -196,5 +196,6 @@ owns it.
   5 V. Unplug the Pi 400 before moving it. See [`docs/rig.md`](docs/rig.md).
 - **Signing keys never go in git** (`*.pem` is ignored); one lost after its hash is in OTP makes
   the board useless.
-- **ASPIS belongs to Nicole Roy.** `~/src/ASPIS` is read, not changed; anything for upstream goes
-  through the human.
+- **ASPIS belongs to Nicole Roy.** `aspis/` is our clone, ignored by this repo's git, and follows its
+  own `CLAUDE.md`; it pushes to the human's fork alone. Issues, pull requests and the
+  `Signed-off-by:` line are the human's. See [`ROADMAP.md`](ROADMAP.md#upstream).
