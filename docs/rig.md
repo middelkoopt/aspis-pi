@@ -15,6 +15,7 @@ A Pi 400 powered, loaded and listened to from one Mac.
   takes the other.
 - **Which first:** the PiUART, so that the Pi 400's first line is heard. Nothing is harmed the other
   way round.
+- **Charging the Mac** takes one of the two ports: unplug the Pi 400, which needs no shutdown.
 - **If the Mac doesn't see the PiUART,** suspect its cable or how it sits before anything else. Its
   light proves nothing, as the Pi 400 may be what lights it.
 

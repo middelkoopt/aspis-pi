@@ -43,6 +43,16 @@ cargo clippy --locked --release -p aspis-rpi4 --features loader --bins --target 
 
 `cargo xtask build` fails if a `Cargo.toml` changes while it runs.
 
+**ASPIS's whole suite,** once before a pull request:
+
+- **What runs on the Mac:** `cargo xtask test --host --shard 1/4`, to `4/4`, then `cargo xtask lint`.
+  Shards 1 and 2 take about 20 minutes each. One at a time: two together put a load of 80 on 8 cores,
+  and some tests have time limits. `caffeinate -is` before the command keeps the Mac awake.
+- **What boots in QEMU doesn't run here.** ASPIS copies `edk2-arm-vars.fd` from the QEMU it finds.
+  ASPIS pins QEMU 11.1.3, which has it; Homebrew's 11.2.0 has `edk2-aarch64-vars.fd` instead, and
+  `xtask` panics (`xtask/src/qemu.rs`, `fs::copy`). Its boots through GRUB need Docker too. ASPIS's CI
+  runs them on every pull request.
+
 ## Upstream sources
 
 In `~/src`, as last built or read:

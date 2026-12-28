@@ -1,8 +1,10 @@
 #!/bin/sh
 # Makes the boot folder tools/load.sh loads: a program of ours under Trusted Firmware-A.
 # tools/bootimg.sh <program.bin> <folder> [config.txt line]...
+# INITFS=<file> adds an initial image, which the firmware puts at 128 MiB in RAM.
 set -eu
 prog=$(realpath "$1")
+initfs=${INITFS:+$(realpath "$INITFS")}
 mkdir -p "$2"
 out=$(realpath "$2")
 shift 2
@@ -24,10 +26,16 @@ enable_uart=1
 uart_2ndstage=1
 dtoverlay=disable-bt
 CFG
+if [ -n "$initfs" ]; then
+	cp "$initfs" "$files/initfs.img"
+	echo 'initramfs initfs.img 0x8000000' >>"$files/config.txt"
+fi
 for line; do echo "$line" >>"$files/config.txt"; done
-# The bootloader takes everything in one FAT image, boot.img; loose files over USB stop after
-# start4.elf.
-mformat -C -i "$out/boot.img" -T 32768 -h 8 -s 32 -c 2 ::
+# The bootloader takes everything in one FAT image, boot.img, of 180 MB at most; loose files over USB
+# stop after start4.elf. It is as many times 16 MiB as the files need, with 2 MiB to spare.
+sectors=$((($(du -sk "$files" | cut -f1) + 2048 + 16383) / 16384 * 32768))
+[ $sectors -le 65536 ] && cluster=2 || cluster=8
+mformat -C -i "$out/boot.img" -T $sectors -h 8 -s 32 -c $cluster ::
 mcopy -s -i "$out/boot.img" "$files"/* ::
 rm -r "$files"
 printf 'boot_ramdisk=1\nuart_2ndstage=1\n' >"$out/config.txt"

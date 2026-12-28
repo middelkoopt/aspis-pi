@@ -24,10 +24,10 @@ Rust's memory safety.
 
 ## Our loader
 
-`boot/rpi4` in the clone, on the branch `rpi4-boot`; `src/main.rs` says how it works. It hands over
-the kernel alone, with no initial image. On a Pi 400 the kernel then finds its 3.9 GB of RAM, sets up the
-interrupt controller, the timer and the scheduler on one core, and panics with "the initial image has
-no root-server entry", as it must.
+`boot/rpi4` in the clone, on the branch `rpi4-boot`; `src/main.rs` says how it works. It carries the
+kernel, and the SHA-512 of the initial image, which the Pi's firmware loads beside it. It refuses an
+image that doesn't match, and no build of it waives that: one changed byte is enough, as tried on the
+board.
 
 | Address | Holds |
 | --- | --- |
@@ -35,17 +35,48 @@ no root-server entry", as it must.
 | `0x80000` up | the loader, with the kernel's ELF inside; free once the kernel runs |
 | `0x2000000` | the kernel, 2.5 MB |
 | `0x4000000` | the boot information, 64 KiB, then the device tree |
+| `0x5000000` | the root server, 0.8 MB |
+| `0x8000000` | the initial image, 73 MB; `config.txt` says so (`initramfs`), and the loader takes the place from the device tree |
 
-- **It uses the UEFI stub's `elf.rs` and `handoff.rs`** where they are, unchanged.
-- **Its device tree and memory map are tested on the Mac** with the crates the kernel reads them with
-  (`tests/handover.rs`).
+- **It uses the UEFI stub's `elf.rs`, `root.rs` and `handoff.rs`** where they are, unchanged. So the
+  line about the root server begins with "aspis stub".
+- **Its device tree, memory map and page tables are tested on the Mac,** the first two with the crates
+  the kernel reads them with (`tests/handover.rs`).
 - **The memory map leaves no gap below the device registers:** the kernel gives any address the map
   leaves out to user space as a device's, and the Pi's tree shows the VideoCore's RAM only by leaving
   it out.
 - **The kernel's first line comes 1.3 s after the loader's last.** It zeroes all free RAM before it says
   anything, at about 3 GB/s; with 1 GB (`total_mem=1024` in `config.txt`) it takes 0.3 s.
-- **It runs with the MMU off,** where unaligned accesses and atomics fault. An exception at EL2 is
-  printed.
+- **It turns the MMU and the caches on before it reads the image,** with tables of its own that map RAM
+  and the serial port alone; it hashes 73 MB in 0.35 s. Until then unaligned accesses and atomics
+  fault. `handoff.rs` turns them off again. An exception at EL2 is printed.
+
+## How far ASPIS gets on a Pi 400
+
+Four cores, and the root server, which goes on past what the board lacks. Seconds after the kernel's
+first line:
+
+| At | What |
+| --- | --- |
+| 0.1 | "4 of 4 cores online" |
+| 0.2 | the root server starts |
+| 0.7-1.4 | `entropy-service`, `memory-server` and `device-manager` run; "0 devices, and no PCIe host bridge" |
+| 32 | `bootfb` runs, without a screen, after waiting for QEMU's PCIe and random number drivers |
+| 52 | **storage isn't started: it needs `virtio-blk`,** a disk's driver |
+| 82 on | **"waiting to start names for the condition gate: not met",** and nothing more starts |
+
+**The gate** opens once `entropy-service` has 384 bits of randomness from a source it trusts (ADR
+0076). A Cortex-A72 has no instruction for it, so the one source is a driver's: QEMU's `virtio-rng`,
+as there is none for the Pi's own generator (`rng@7e104000`) yet. Names, time and networking all wait
+for the gate.
+
+**The watchdog hides this:** it resets the board at 15 s. To see the rest, make a boot folder without
+it, and replug the Pi 400 afterwards:
+
+```bash
+INITFS=aspis/build/production/initfs.img tools/bootimg.sh build/loader.bin build/aspis-long
+tools/run.sh build/aspis-long 'condition gate' 120
+```
 
 ## The hand-off (ADR 0041)
 
