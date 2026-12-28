@@ -1,0 +1,45 @@
+# The rig
+
+A Pi 400 powered, loaded and listened to from one Mac.
+
+> Last verified: 2026-12-28
+
+- **Power and boot files:** the Pi 400's USB-C port to the Mac.
+- **Serial:** an Adafruit PiUART on header pins 1-10, pin 1 to pin 1, **its switch off** (on, it
+  joins the Mac's 5 V to the Pi's). Fitted upside down it gives silence.
+- **Watch:** [`tools/console.sh`](../tools/console.sh) (leave with Ctrl-b, d); logged to
+  `build/pi400.log`.
+
+Both of a MacBook Air's ports are then in use. Typing to the Pi 400 is untried.
+
+## Loading
+
+The Pi 400's EEPROM has `BOOT_ORDER=0x31` (SD card, then `rpiboot`) and `BOOT_UART=1`, set by a
+card that stage0 wrote:
+`stage0 build eeprom --model pi4 --boot-order 0x31 --set BOOT_UART=1 --to zero`. No OTP is
+changed. With nothing bootable on a card, it waits on USB as "BCM2711 Boot".
+
+```bash
+hello/build.sh
+tools/load.sh build/hello      # then unplug the Pi 400's USB-C cable and plug it in again
+```
+
+- **Everything goes in one `boot.img`,** a FAT16 image, with `boot_ramdisk=1` in a `config.txt`
+  beside it. With loose files the transfer stops after `start4.elf` and `fixup4.dat`.
+- **`rpiboot` insists on a first-stage file,** which this boot never sends: an empty
+  `bootcode4.bin` does. The ones in `usbboot`'s `recovery` folders flash the EEPROM.
+- **The firmware enters the program** at EL2, at `0x80000`, with the device tree's address in
+  `x0`.
+
+[`hello/`](../hello) prints a line a second and blinks the power light (GPIO 42).
+
+## The Zero 2 W
+
+Not needed for any of this; kept for what the PiUART can't do: JTAG, a USB disk for the Pi 400, and
+listening unattended. stage0 installed it, and [`zero/setup.sh`](../zero/setup.sh) made it a serial
+listener with OpenOCD. Its UART passed a loopback test; nothing has been wired to it.
+
+- **Log in:** `ssh -i ../stage0/var/ssh/id_ed25519 root@zero.local`, by Wi-Fi. If the name fails, it
+  took itself for a duplicate and is `zero-2.local`: restart `avahi-daemon`.
+- **Its PWR IN port** is its bare 5 V rail, with no fuse, diode or isolation
+  ([schematic](https://datasheets.raspberrypi.com/rpizero2/raspberry-pi-zero-2-w-reduced-schematics.pdf)).
