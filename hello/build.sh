@@ -3,15 +3,24 @@
 set -eu
 cd "$(dirname "$0")"
 ../tools/firmware.sh
+[ -e ../build/bl31.bin ] || ../tools/tfa.sh
 fw=../build/firmware out=../build/hello
 rm -rf "$out" && mkdir -p "$out/overlays"
 aarch64-elf-gcc -O2 -Wall -Wextra -ffreestanding -nostdlib -mgeneral-regs-only -mstrict-align \
 	-fpie -static -Wl,-Ttext=0,-e,_start,--no-warn-rwx-segments -o ../build/hello.elf start.S hello.c
+# Linked for 0 and run at 0x80000, with nothing to relocate it: a table of addresses would be wrong.
+if aarch64-elf-readelf -SW ../build/hello.elf | grep -q ' \.got '; then
+	echo "hello.elf has a .got: declare the symbols it holds hidden" >&2
+	exit 1
+fi
 aarch64-elf-objcopy -O binary ../build/hello.elf "$out/hello.bin"
 cp "$fw/start4.elf" "$fw/fixup4.dat" "$fw/bcm2711-rpi-400.dtb" "$fw/bcm2711-rpi-4-b.dtb" "$out/"
+cp ../build/bl31.bin "$out/"
 cp "$fw/overlays/disable-bt.dtbo" "$fw/overlays/overlay_map.dtb" "$fw/overlays/README" "$out/overlays/"
 cat >"$out/config.txt" <<'CFG'
 arm_64bit=1
+armstub=bl31.bin
+enable_gic=1
 kernel=hello.bin
 enable_uart=1
 uart_2ndstage=1

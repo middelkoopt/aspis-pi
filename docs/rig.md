@@ -8,9 +8,15 @@ A Pi 400 powered, loaded and listened to from one Mac.
 - **Serial:** an Adafruit PiUART on header pins 1-10, pin 1 to pin 1, **its switch off** (on, it
   joins the Mac's 5 V to the Pi's). Fitted upside down it gives silence.
 - **Watch:** [`tools/console.sh`](../tools/console.sh) (leave with Ctrl-b, d); logged to
-  `build/pi400.log`.
-
-Both of a MacBook Air's ports are then in use. Typing to the Pi 400 is untried.
+  `build/pi400.log`. What is typed there reaches the Pi 400; from a script,
+  `tmux send-keys -t pi400 r`.
+- **Which port:** the PiUART goes in the MacBook Air's port 1, where it is `/dev/cu.usbserial-10`, the
+  name `console.sh` expects. In port 2 it is `usbserial-110`: give `console.sh` that. The Pi 400
+  takes the other.
+- **Which first:** the PiUART, so that the Pi 400's first line is heard. Nothing is harmed the other
+  way round.
+- **If the Mac doesn't see the PiUART,** suspect its cable or how it sits before anything else. Its
+  light proves nothing, as the Pi 400 may be what lights it.
 
 ## Loading
 
@@ -21,8 +27,12 @@ changed. With nothing bootable on a card, it waits on USB as "BCM2711 Boot".
 
 ```bash
 hello/build.sh
-tools/load.sh build/hello      # then unplug the Pi 400's USB-C cable and plug it in again
+tools/load.sh build/hello      # then type r on the console, or replug the Pi 400's USB-C cable
 ```
+
+**`hello` resets the board when `r` is typed,** by Trusted Firmware-A's `SYSTEM_RESET`, and the board
+then waits on USB as after a replug: about 10 s from the key to the new program. A program that
+doesn't listen for a key, or has crashed, needs the replug.
 
 - **Everything goes in one `boot.img`,** a FAT16 image, with `boot_ramdisk=1` in a `config.txt`
   beside it. With loose files the transfer stops after `start4.elf` and `fixup4.dat`.
@@ -32,10 +42,14 @@ tools/load.sh build/hello      # then unplug the Pi 400's USB-C cable and plug i
   and give up on it, then USB, where a 16 MB `boot.img` takes 2 s.
 - **The bootloader and `start4.elf` log to serial** (`BOOT_UART=1`, `uart_2ndstage=1`): what each
   tried, found and loaded. `Customer key hash 0000…` there says that no signing key is in OTP.
-- **The firmware enters the program** at EL2, at `0x80000`, with the device tree's address in
-  `x0`.
+- **Trusted Firmware-A enters the program** at EL2, at `0x80000`, with the device tree's address in
+  `x0`. `armstub=bl31.bin` and `enable_gic=1` in `config.txt` put it there; `0`-`0x80000` is its own.
+- **It sets the serial port to 115200,** which the firmware leaves at 103448 by its own log.
+- **It adds the `psci` node** to the device tree: PSCI 1.1, by `smc`. A core started with `CPU_ON`
+  arrives at EL2 too, with the MMU off.
 
-[`hello/`](../hello) prints a line a second and blinks the power light (GPIO 42).
+[`hello/`](../hello) prints the `psci` node, starts a second core, then prints a line a second and
+blinks the power light (GPIO 42).
 
 ## The Zero 2 W
 

@@ -9,8 +9,13 @@ Homebrew: `aarch64-elf-gcc`, `make` (as `gmake`), `rustup`, `rpiboot`, `mtools`,
 | --- | --- | --- |
 | Pi firmware, pinned | [`tools/firmware.sh`](../tools/firmware.sh) | `build/firmware/` |
 | A program of our own | [`hello/build.sh`](../hello/build.sh) | `build/hello/`, a boot folder |
-| Trusted Firmware-A | [`tools/tfa.sh`](../tools/tfa.sh) | `build/bl31.bin`, 62 kB; not yet run on a Pi |
+| Trusted Firmware-A | [`tools/tfa.sh`](../tools/tfa.sh) | `build/bl31.bin`, 62 kB, which `hello/build.sh` puts in its `boot.img` |
 | ASPIS | below | `kernel.elf`, `initfs.img` |
+
+**A program of our own is linked for 0 and runs at `0x80000`, with nothing to relocate it.** Code
+that finds things relative to itself works; an address the linker stored in a table (`.got`) is
+`0x80000` too low, and a core started there dies without a word. `hello/build.sh` refuses a program
+with a `.got`: declare the symbols in it hidden.
 
 ## ASPIS
 

@@ -43,12 +43,13 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **TF-A:** the hello program under `bl31.bin`: start a second core, and reset by PSCI, so a new
-   build loads without unplugging.
-2. **Loader:** ASPIS's "first light" on serial, four cores up: the kernel alone, then with the
+1. **Loader:** ASPIS's "first light" on serial, four cores up: the kernel alone, then with the
    initial image, which the boot information makes optional.
-3. **Signed path:** the same `boot.img`, signed with a development key; a changed byte is refused.
-4. **Later:** screen, USB storage from the Zero, a TPM.
+2. **Signed path:** the same `boot.img`, signed with a development key; a changed byte is refused.
+3. **Later:** screen, USB storage from the Zero, a TPM.
+
+**Before relying on TF-A:** it warns at boot that its workaround for Cortex-A72 erratum 1319367 is
+missing from the build. Find out whether ASPIS needs it.
 
 **JTAG comes in at the first silent failure,** not before: serial may be enough.
 
