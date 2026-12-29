@@ -70,6 +70,41 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 - **USB to the Pi 400:** a data cable with its 5 V wire cut, as the Zero's ports share a rail.
 - **JTAG, if needed** (`enable_jtag_gpio=1`, GPIO 22-27): the Zero as the probe (*untested*).
 
+## The USB console
+
+ASPIS's log on the USB-C cable. Output alone; typing comes after it, with a design of its own. *Untested.*
+
+    kernel's log ring -> usb-console (a driver, a program without privileges) -> DWC2 -> the Mac's serial port
+
+- **In test builds alone.** The log can show how memory is laid out, and the driver holds registers that can turn DMA
+  on, which nothing on this board confines ([why](docs/aspis.md#the-usb-c-ports-controller)). Production has neither the
+  driver nor the right to read the log.
+- **The loader gets the controller its power,** through the firmware's mailbox, and names it in the device tree only if
+  the firmware says that it is on. So no program of ASPIS's needs the mailbox. A production build then says that it has
+  no driver for the device, and goes on.
+- **A new resource in the boot manifest, `log_read`:** the log ring's capability, to read and wait and not to write.
+  The kernel has that right already; what is new is that an entry may have it, and a check that no production table
+  does. ADR 0073 (rules 5 and 12) says today that the root server keeps it. A commit that stands by itself, for Nicole
+  Roy to accept.
+- **The driver starts with the oldest record in the ring,** so a port that is opened late shows the boot from the
+  kernel's first line. Closed and opened again, it goes on where it was. If the ring has overtaken it, it says that
+  lines were lost.
+- **It waits for the controller's interrupt, for 20 ms at most,** and then looks at the log too: one thread, one wait.
+  The interrupt hasn't been tried.
+- **It logs only what changes,** such as the port opened. A line for each packet would make another packet.
+- **What the computer sends is hostile input.** The logic is in `crates/driver`, without `unsafe`, tested on the Mac
+  against a model of the controller, and gets a fuzz target. It is written anew in Rust, with `bench/usb.c` as the guide.
+- **Nothing depends on it:** if it ends, the node goes on, and the PL011 has everything as before.
+
+**What it can't show:** a panic, a hang, and whatever comes after the drivers stop in a shutdown. Those stay on the PL011.
+
+**In this order,** a commit each: the loader's part; the device manager's match; `log_read`; the logic with its tests;
+the program and its entry. Then the board: the USB port's text against the PL011's for a whole boot, the port closed and
+opened, `restart usb-console`, and `reboot`. The fuzz target comes last.
+
+**Still open:** a USB number of ASPIS's own. `1209:0001` is for private tests, so this can't go upstream with it;
+pid.codes gives numbers to open-source projects, which is for Nicole Roy to ask for.
+
 ## Steps
 
 1. **ASPIS's console on the USB-C cable,** as [`bench` has it](docs/rig.md#bench): first a driver that sends the

@@ -29,9 +29,7 @@ through resets. ASPIS has no such driver yet.
 Signed boot is on, and no OTP is written ([signed boot](docs/rig.md#signed-boot)).
 
 ## Open decisions
-**The design of ASPIS's USB console, output first:** a design is to be written into the [roadmap](ROADMAP.md#steps) and
-approved before any code. What turns on it: a program has to read the kernel's log, which the boot manifest can't
-grant today, and that change is Nicole Roy's to accept.
+None.
 
 ## Next session
 1. Read [`docs/index.md`](docs/index.md), then in full [`docs/aspis.md`](docs/aspis.md) and
@@ -44,7 +42,7 @@ grant today, and that change is Nicole Roy's to accept.
    under two hours, without the Pi, and with no edits in `aspis/` meanwhile. It stops below 8 GB free. `aspis/target`
    and `aspis/build/fuzz/target-host` were deleted for it on 2026-12-29, which left 65 GB: it builds them again (51 GB
    as they were), so it takes longer.
-4. **ASPIS's console on the USB-C cable,** step 1 of the [roadmap](ROADMAP.md#steps), once its design is approved. Read
+4. **ASPIS's log on the USB-C cable,** by the approved [design](ROADMAP.md#the-usb-console), in its order. Read
    [`bench/usb.c`](bench/usb.c) for it.
 
 The bench: the PiUART and the Pi 400 on the USB hub; the Mac's charger is in its other port. **The Pi 400 runs
