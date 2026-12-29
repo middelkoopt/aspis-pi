@@ -2,7 +2,7 @@
 # Loads a boot folder and listens: tools/run.sh <folder> <pattern> [seconds, 60 if not given]
 # Succeeds once the console shows the pattern (grep -E); either way prints what the program and
 # Trusted Firmware-A said, without the bootloader's own log. Types r first, which resets a board that
-# runs hello; one that is waiting on USB needs nothing, and any other needs a replug or its watchdog.
+# runs bench; one that is waiting on USB needs nothing, and any other needs a replug or its watchdog.
 set -eu
 cd "$(dirname "$0")/.."
 log=build/pi400.log

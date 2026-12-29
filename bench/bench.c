@@ -1,10 +1,12 @@
-// The smallest sign of life on a Pi 4 or 400: prints a line a second on the serial port
-// (GPIO 14/15, PL011, 115200) and blinks GPIO 42 (a Pi 400's power light, a Pi 4's green one).
-// Runs under Trusted Firmware-A, and tries what ASPIS needs of it: prints the device tree's psci
-// node, starts a second core, and resets the board when r is typed. Looks at the SD card when s is,
-// and erases it when E is (sd.c). The MMU is off throughout, so the two cores see each other's writes
-// without cache maintenance.
-#include "hello.h"
+// The bench program, for a Pi 4 or 400: it runs in place of ASPIS, to learn a device before its driver is
+// written and to get the board ready. Nothing that ships uses it.
+//
+// It prints a line a second on the serial port (GPIO 14/15, PL011, 115200) and blinks GPIO 42 (a Pi 400's
+// power light, a Pi 4's green one). It runs under Trusted Firmware-A, and tries what ASPIS needs of it:
+// prints the device tree's psci node, starts a second core, and resets the board. What the keys do is in
+// its first line. The MMU is off throughout, so the two cores see each other's writes without cache
+// maintenance.
+#include "bench.h"
 
 #define GPIO 0xfe200000u
 #define UART 0xfe201000u
@@ -53,8 +55,8 @@ static void drain(void) {
 
 static uint32_t sd_wanted; // the key
 
-// Waits, and serves what is typed: r resets, s asks for a look at the SD card and E for its
-// erasure, all is echoed.
+// Waits, and serves what is typed: r resets, s asks for a look at the SD card, E for its erasure and P
+// for its partition; all is echoed.
 static void wait_ms(uint64_t ms) {
 	uint64_t f, t, now;
 	__asm__ volatile("mrs %0, cntfrq_el0; isb; mrs %1, cntpct_el0" : "=r"(f), "=r"(t));
@@ -69,7 +71,7 @@ static void wait_ms(uint64_t ms) {
 				psci(0x84000009, 0, 0, 0);
 				puts_("SYSTEM_RESET came back");
 			}
-			if (c == 's' || c == 'E')
+			if (c == 's' || c == 'E' || c == 'P')
 				sd_wanted = c;
 			puts_("\n");
 		}
@@ -192,7 +194,7 @@ static void start_second(void) {
 	puts_("\n");
 }
 
-void hello(uint64_t dtb) {
+void bench(uint64_t dtb) {
 	uint64_t el, here;
 	__asm__ volatile("mrs %0, CurrentEL; adr %1, _start" : "=r"(el), "=r"(here));
 	drain();                                    // Trusted Firmware-A's last words
@@ -204,11 +206,12 @@ void hello(uint64_t dtb) {
 	REG(UART + 0x28) = 3;
 	REG(UART + 0x2c) = 3 << 5 | 1 << 4;         // LCRH: 8n1, FIFOs
 	REG(UART + 0x30) = 1 << 9 | 1 << 8 | 1;     // CR: receive, transmit, on
-	puts_("aspis-pi hello: type r to reset, s to look at the SD card, E to erase it\n");
+	puts_("aspis-pi bench: type r to reset, s to look at the SD card, E to erase it, P to give a blank one "
+		"ASPIS's partition\n");
 	show_node(dtb, "psci");
 	start_second();
 	for (uint64_t n = 0;; n++) {
-		puts_("aspis-pi hello ");
+		puts_("aspis-pi bench ");
 		hex(n);
 		puts_(": EL");
 		put((char)('0' + (el >> 2 & 3)));
@@ -223,6 +226,8 @@ void hello(uint64_t dtb) {
 			sd_probe();
 		if (sd_wanted == 'E')
 			sd_erase();
+		if (sd_wanted == 'P')
+			sd_partition();
 		sd_wanted = 0;
 	}
 }

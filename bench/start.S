@@ -13,7 +13,7 @@ _start:	adrp	x1, __bss_start
 2:	adrp	x1, first_stack_top
 	add	x1, x1, :lo12:first_stack_top
 	mov	sp, x1
-	bl	hello
+	bl	bench
 3:	wfe
 	b	3b
 

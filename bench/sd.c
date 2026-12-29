@@ -1,13 +1,14 @@
 // Looks at the SD card and its controller, EMMC2 of the BCM2711: what the controller says of itself,
 // which card there is, what is on it, and how fast the processor can read it by copying each word
 // itself, as ASPIS's driver is to (no DMA). That only reads: command() refuses every command that isn't
-// on its list. sd_erase() alone may write, and nothing but zeros, over the two ends of the card.
+// on its list. Two may write: sd_erase(), and nothing but zeros, over the two ends of the card; and
+// sd_partition(), and nothing but a partition table, on a card whose two ends are zeros.
 //
 // The controller is an "SD Host Controller" 3.0 (SD Association, Part A2), the card is started as the
 // Physical Layer Specification says (Part 1, 4.2.3). What is this chip's own, from Raspberry Pi's
 // Linux (sdhci-iproc.c): registers take 32-bit accesses alone, two writes to one register need a few
 // card clocks between them, and a card clock under 200 kHz can hang the controller.
-#include "hello.h"
+#include "bench.h"
 
 #define SD 0xfe340000u
 #define BLOCKS 0x04   // the block count, and the block size
@@ -61,6 +62,7 @@ static uint64_t gap;    // after a write, in counts: four card clocks
 static uint32_t rca;    // the card's address, in the upper half
 static uint32_t card;   // how many sectors it has, or 0
 static int erasing;     // whether zeros may be written
+static int partitioning; // whether a partition table may be written
 static uint32_t failure; // STATUS of the last command that failed
 static int watch_interrupt;
 static uint32_t pending[GIC_WORDS]; // at the end of the command that is watched
@@ -141,12 +143,13 @@ static void recover(void) {
 	set(STATUS, ~0u);
 }
 
-// Only these, but for writing many blocks while erasing: nothing else can change what the card holds. 6 is two commands: after 55 it sets the bus
-// width, and by itself the speed, both until the card loses power.
+// Only these, but for writing many blocks while erasing and one while partitioning: nothing else can
+// change what the card holds. 6 is two commands: after 55 it sets the bus width, and by itself the speed,
+// both until the card loses power.
 static int harmless(uint32_t index) {
 	return index == 0 || index == 2 || index == 3 || index == 6 || index == 7 || index == 8 ||
 		index == 9 || index == 13 || index == 17 || index == 18 || index == 41 || index == 51 ||
-		index == 55 || (index == 25 && erasing);
+		index == 55 || (index == 25 && erasing) || (index == 24 && partitioning);
 }
 
 // Sends a command, and waits for its answer. For one with data, `count` blocks of `size` octets.
@@ -598,4 +601,67 @@ static int erase(void) {
 
 void sd_erase(void) {
 	puts_(erase() ? "sd erase: done\n" : "sd erase: stopped\n");
+}
+
+// Writes sector `n` of the partition table, waits until the card has it, and reads it back.
+static int table_sector(uint32_t n) {
+	static uint32_t sector[128]; // words, as the controller takes them
+	uint64_t copying = 0, sum = 0;
+	gpt_sector(card, n, (uint8_t *)sector);
+	if (!command(24, n, R1 | DATA_TOO, 0, 1, 512))
+		return 0;
+	if (!event(WRITE_READY, 1000)) {
+		recover();
+		return 0;
+	}
+	for (uint32_t i = 0; i < 128; i++)
+		REG(SD + DATA) = sector[i];
+	if (!event(TRANSFER_DONE, 1000)) {
+		recover();
+		return 0;
+	}
+	if (!finished() || !command(17, n, R1 | DATA_TOO, ONE, 1, 512) || !take(1, 512, &copying, &sum))
+		return 0;
+	for (uint32_t i = 0; i < 128; i++)
+		if (buffer[i] != sector[i]) {
+			puts_("  a sector doesn't read back as written\n");
+			return 0;
+		}
+	return 1;
+}
+
+static int partition(void) {
+	if (!probe())
+		return 0;
+	if (!gpt_has(card, 0)) {
+		puts_("  the card is too small\n");
+		return 0;
+	}
+	puts_("looking whether its two ends are blank:\n");
+	if (!is_blank(0, FRONT) || !is_blank(card - BACK, BACK)) {
+		puts_("  it isn't a blank card, so nothing is written: E erases it\n");
+		return 0;
+	}
+	puts_("writing the partition table:\n");
+	partitioning = 1;
+	uint32_t written = 0;
+	int done = 1;
+	// The end first: until sector 0 is there, nobody takes the card for a partitioned one.
+	for (uint32_t n = card - 1; done && n >= card - BACK; n--)
+		if (gpt_has(card, n))
+			done = table_sector(n), written++;
+	for (uint32_t n = BACK; done && n--;)
+		if (gpt_has(card, n))
+			done = table_sector(n), written++;
+	partitioning = 0;
+	if (!done)
+		return wrong("a write");
+	puts_("  ");
+	number(written);
+	puts_(" sectors written, and they read back so\n");
+	return 1;
+}
+
+void sd_partition(void) {
+	puts_(partition() ? "sd partition: done\n" : "sd partition: stopped\n");
 }

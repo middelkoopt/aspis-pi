@@ -1,5 +1,5 @@
 #!/bin/sh
-# Loads a boot folder into the Pi 400 over USB: tools/load.sh build/hello
+# Loads a boot folder into the Pi 400 over USB: tools/load.sh build/bench
 # The Pi must be waiting ("BCM2711 Boot"): replug its USB-C cable when asked. Gives up after 15
 # minutes. The transfer's log is build/rpiboot.log.
 set -eu
