@@ -2,10 +2,12 @@
 Where work stands on booting ASPIS on a Raspberry Pi 400 without UEFI.
 
 ## Status (2026-12-28)
-**ASPIS keeps an encrypted volume on the Pi 400's SD card:** our loader asks for the passphrase, and storage
-formats the volume at the first start and mounts it at later ones ([the passphrase](docs/aspis.md#the-passphrase)).
-Tried on the board, with a wrong passphrase, an empty slot and a card that is taken out too. The work is on
-`rpi4-boot` in `aspis/`, not pushed.
+**The Pi 400 starts only what our development key signed:** `bench` and ASPIS boot, and a changed byte, a missing
+signature and another key's are refused ([signed boot](docs/rig.md#signed-boot)). The way back to a board that
+starts anything is tried too. No OTP is written, and this board probably never gets any.
+
+ASPIS itself is as it was: it keeps an encrypted volume on the SD card ([the passphrase](docs/aspis.md#the-passphrase)).
+That work is on `rpi4-boot` in `aspis/`, not pushed.
 
 **Owed, at the end of a day:** ASPIS's whole suite on that branch, about which the human decided that
 it can wait ([how](docs/building.md#aspis)), and a replay of the fuzz target `entropy-core`
@@ -21,20 +23,18 @@ None.
    [`ROADMAP.md`](ROADMAP.md) "Trust", "Upstream" and "Steps". In `aspis/`: `README.md`, "Key ideas", for what
    ASPIS is after; `CLAUDE.md` from "Check the host before heavy work" to "Changing `main`", and "Writing
    conventions".
-2. For [step 1](ROADMAP.md#steps), signed boot, read:
-   - `~/src/usbboot/secure-boot-recovery/README.md`, in full: it has the steps that can be undone and those
-     that can't, side by side;
-   - `~/src/usbboot/tools/rpi-eeprom-digest`, which signs, and `update-pieeprom.sh` beside it;
-   - of `~/src/raspberrypi-documentation/documentation/asciidoc/computers/`, `boot_ramdisk` in
-     `config_txt/boot.adoc`, and what `grep -rn SIGNED_BOOT` finds;
-   - [`tools/bootimg.sh`](tools/bootimg.sh), which changes; and how stage0 wrote this board's EEPROM
-     ([rig](docs/rig.md#loading)).
-3. Report what you read, what you skipped and why, and what you take the task to be. Bring the human a short
-   design, and wait for their go-ahead. It says of each step whether it can be undone; none of them writes
-   OTP. They are learning ASPIS and the Pi's boot: say what each part is for.
+2. For [step 1](ROADMAP.md#steps), the review against ASPIS's bar, read in `aspis/`:
+   - `boot/rpi4/`, in full: the loader, which is what is reviewed;
+   - `fuzz/README.md`, and one target there that parses what a loader does;
+   - ADR 0040 (the initial image's digest), ADR 0038 (repeatable builds) and ADR 0006, Consequences, which
+     say what the UEFI boot promises. ASPIS's own Secure Boot isn't built yet (its chunk C64, decision D144).
+3. Report what you read, what you skipped and why, and what you take the task to be. Bring the human the review's
+   parts in order of what they are worth, and wait for their go-ahead. They are learning ASPIS and the Pi's boot:
+   say what each part is for.
 4. Look at logs and tests through [`tools/boot.sh`](tools/boot.sh) and [`tools/check.sh`](tools/check.sh),
    which print a screen at the most. Read long files by section.
 
 The bench: the PiUART and the Pi 400 on a powered hub, which charges the Mac. The Pi 400 runs `bench`, so `r`
-resets it, and its slot is empty. The card, which is out, has ASPIS's store, for tests alone, with the passphrase
+resets it, and its slot is empty. **It refuses anything unsigned:** before another use of it, flash the plain
+bootloader ([how](docs/rig.md#signed-boot)). The card, which is out, has ASPIS's store, for tests alone, with the passphrase
 `bench otter violin candle`; `E` and then `P` at `bench` make it new. The Zero is off.

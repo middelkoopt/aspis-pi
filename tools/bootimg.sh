@@ -2,17 +2,23 @@
 # Makes the boot folder tools/load.sh loads: a program of ours under Trusted Firmware-A.
 # tools/bootimg.sh <program.bin> <folder> [config.txt line]...
 # INITFS=<file> adds an initial image, which the firmware puts at 128 MiB in RAM.
+# EEPROM=<file> adds a bootloader, which the one on the board flashes (tools/eeprom.sh).
+# Everything is signed with the development key; a board that doesn't ask for that ignores it.
 set -eu
 prog=$(realpath "$1")
 initfs=${INITFS:+$(realpath "$INITFS")}
+eeprom=${EEPROM:+$(realpath "$EEPROM")}
+digest=${USBBOOT:-$HOME/src/usbboot}/tools/rpi-eeprom-digest
 mkdir -p "$2"
 out=$(realpath "$2")
 shift 2
 cd "$(dirname "$0")/.."
+key=.secrets/dev.pem
+[ -e $key ] || { echo "no $key to sign with: tools/eeprom.sh makes one" >&2; exit 1; }
 tools/firmware.sh
 [ -e build/bl31.bin ] || tools/tfa.sh
 fw=build/firmware files=$out/files
-rm -rf "$files" "$out/boot.img"
+rm -rf "$files" "$out/boot.img" "$out/boot.sig"
 mkdir -p "$files/overlays"
 cp "$prog" "$files/program.bin"
 cp build/bl31.bin "$fw/start4.elf" "$fw/fixup4.dat" "$fw/bcm2711-rpi-400.dtb" "$fw/bcm2711-rpi-4-b.dtb" "$files/"
@@ -30,6 +36,10 @@ if [ -n "$initfs" ]; then
 	cp "$initfs" "$files/initfs.img"
 	echo 'initramfs initfs.img 0x8000000' >>"$files/config.txt"
 fi
+if [ -n "$eeprom" ]; then
+	cp "$eeprom" "$files/pieeprom.upd"
+	"$digest" -c 2711 -i "$eeprom" -o "$files/pieeprom.sig"
+fi
 for line; do echo "$line" >>"$files/config.txt"; done
 # The bootloader takes everything in one FAT image, boot.img, of 180 MB at most; loose files over USB
 # stop after start4.elf. It is as many times 16 MiB as the files need, with 2 MiB to spare.
@@ -38,6 +48,7 @@ sectors=$((($(du -sk "$files" | cut -f1) + 2048 + 16383) / 16384 * 32768))
 mformat -C -i "$out/boot.img" -T $sectors -h 8 -s 32 -c $cluster ::
 mcopy -s -i "$out/boot.img" "$files"/* ::
 rm -r "$files"
+"$digest" -k $key -i "$out/boot.img" -o "$out/boot.sig"
 printf 'boot_ramdisk=1\nuart_2ndstage=1\n' >"$out/config.txt"
 # rpiboot wants a first stage in the folder, though a Pi whose bootloader asks (BOOT_ORDER 3) is
 # sent none. Empty, because the ones in usbboot flash the EEPROM.

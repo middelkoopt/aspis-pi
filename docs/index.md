@@ -1,6 +1,6 @@
 # Docs index
 
-- [`rig.md`](rig.md) — the Pi 400 on the bench: power, serial, loading a program over USB, the Zero.
+- [`rig.md`](rig.md) — the Pi 400 on the bench: power, serial, loading a program over USB, signed boot, the Zero.
 - [`building.md`](building.md) — the tools, building each part from source, and ASPIS's tests.
 - [`aspis.md`](aspis.md) — what ASPIS is, what its kernel needs from whatever boots it, our loader,
   how far ASPIS gets, and what makes a driver.

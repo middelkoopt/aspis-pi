@@ -14,8 +14,8 @@ Planned, not built. Facts marked *untested* come from documentation or source on
   which the kernel or the root server goes on without.
 - **The device tree:** ASPIS refuses a UART or interrupt controller under `/soc`, where the Pi
   has both. The loader passes a small tree of its own until the kernel reads `ranges`.
-- **One artifact:** everything ships in one `boot.img`, in development too, so that signing it
-  later changes nothing else.
+- **One artifact:** everything ships in one signed `boot.img`, in development too
+  ([as built](docs/rig.md#signed-boot)).
 
 ## Upstream
 
@@ -50,9 +50,12 @@ The aim is to match or beat signed UEFI boot of ASPIS.
   `config.txt` and the kernel arguments. The bootloader checks it against our key.
 - **Kept from ASPIS:** the loader carries the initial image's SHA-512 and refuses any other
   (ADR 0040).
-- **Two stages:** `SIGNED_BOOT=1` in the EEPROM turns the check on and can be undone
-  (*untested*). Burning the key's hash into the chip makes it permanent: a separate decision, on
-  a board given up for it.
+- **The check is on, and can be undone:** `SIGNED_BOOT=1` in the EEPROM. Whoever has the board can undo it too,
+  with an SD card, so it proves the path and catches a wrong `boot.img`, no more.
+- **What would make it hold is OTP,** which this board probably never gets, as it has other uses: the key's hash,
+  for good, which also stops the ROM from flashing from a card. By Raspberry Pi's documentation a Pi 400 then
+  needs a second permanent write, a GPIO that forces USB loading (`program_rpiboot_gpio`). That is for a board
+  given up for it. *Untested.*
 - **Limits:** the signature is RSA-2048; one key per board, for good; no rollback protection for
   `boot.img`; the Pi firmware is closed; TF-A's memory isn't protected from the kernel on this
   chip. A TPM on the SPI pins could add measured boot, which TF-A has code for.
@@ -69,25 +72,23 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **Signed path** ([what it is for](#trust)): the same `boot.img`, signed with a development key; a changed
-   byte is refused.
-2. **Review against ASPIS's bar:** fuzz targets for what the loader parses, its `unsafe` code, the
+1. **Review against ASPIS's bar:** fuzz targets for what the loader parses, its `unsafe` code, the
    digest check, signing, repeatable builds, and what is trusted without being checked (the Pi's
    firmware, TF-A).
-3. **A console without the PiUART,** one cable fewer: a driver of the USB-C port's controller
+2. **A console without the PiUART,** one cable fewer: a driver of the USB-C port's controller
    (DWC2) as a USB device with a serial endpoint. It speaks only once ASPIS's drivers run. The bootloader,
    TF-A, the loader with its passphrase, and the kernel have the PL011 alone, so the PiUART stays for early
    failures. *Untested,* and whether it works without DMA is to be looked up.
-4. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
+3. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
    something that keeps ASPIS writing first, which nothing in the Pi's image does.
-5. **Later:** screen, network, USB storage from the Zero, a TPM. And a service that asks the firmware for
+4. **Later:** screen, network, USB storage from the Zero, a TPM. And a service that asks the firmware for
    speed when there is work ([why](docs/aspis.md#its-clocks-drop-after-a-minute)); ASPIS has power
    management open as D164. Until then the Pi runs slowly, which spares the Mac's battery.
 
 **JTAG comes in at the first silent failure,** not before: serial may be enough.
 
 **The initial image is loaded as ASPIS builds it,** 73 MB, 65 of them debug information, so that what
-is tested is what ASPIS makes. It costs about 8 s a load. Stripped programs would need a new image,
+is tested is what ASPIS makes. It costs about 8 s a load, and as much again to check the signature. Stripped programs would need a new image,
 with new digests.
 
 ## Decided against

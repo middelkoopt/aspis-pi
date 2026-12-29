@@ -12,7 +12,13 @@ which git ignores.
 | The bench program | [`bench/build.sh`](../bench/build.sh) | `build/bench/`, a boot folder |
 | Trusted Firmware-A | [`tools/tfa.sh`](../tools/tfa.sh) | `build/bl31.bin`, 62 kB |
 | A boot folder of any program | [`tools/bootimg.sh`](../tools/bootimg.sh) | the program, TF-A and the Pi firmware in one `boot.img` |
+| The Pi 400's bootloader, with our settings | [`tools/eeprom.sh`](../tools/eeprom.sh) | `build/eeprom/`, a boot folder that flashes it ([how](rig.md#signed-boot)) |
 | ASPIS and its loader | [`tools/aspis.sh`](../tools/aspis.sh) | `build/aspis/`, a boot folder |
+
+**Every `boot.img` is signed** with `.secrets/dev.pem`, which git ignores and `tools/eeprom.sh` makes if there is
+none. A new key has to be flashed before the board takes what it signs. It is for development: its hash never
+goes in OTP. The signing scripts are `usbboot`'s, in `~/src`; the one for the EEPROM needs `pycryptodomex`, which
+`tools/eeprom.sh` installs in `build/venv/`.
 
 **`bench` is linked for 0 and runs at `0x80000`, with nothing to relocate it.** Code
 that finds things relative to itself works; an address the linker stored in a table (`.got`) is

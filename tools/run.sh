@@ -25,5 +25,8 @@ while [ $n -lt "${3:-60}" ]; do
 done
 sleep 1
 tail -n +$mark "$log" | tr -d '\r' | sed -n '/BL31: v/,$p' | cut -c12-200
-[ $heard = 0 ] || echo "not heard in ${3:-60} s: $2" >&2
+[ $heard = 0 ] || {
+	tail -n +$mark "$log" | grep -aoE 'Bad signature.*|not found: boot.sig' >&2 || true
+	echo "not heard in ${3:-60} s: $2" >&2
+}
 exit $heard

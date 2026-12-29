@@ -22,10 +22,8 @@ A Pi 400 powered, loaded and listened to from one Mac.
 
 ## Loading
 
-The Pi 400's EEPROM has `BOOT_ORDER=0x31` (SD card, then `rpiboot`) and `BOOT_UART=1`, set by a
-card that stage0 wrote:
-`stage0 build eeprom --model pi4 --boot-order 0x31 --set BOOT_UART=1 --to zero`. No OTP is
-changed. With nothing bootable on a card, it waits on USB as "BCM2711 Boot".
+The Pi 400's bootloader, in its EEPROM, looks at the SD card, then waits on USB as "BCM2711 Boot". It starts
+only what [our key signed](#signed-boot), and logs to serial (`BOOT_UART=1`). No OTP is changed.
 
 ```bash
 bench/build.sh
@@ -61,6 +59,34 @@ text and prints what was said. It needs the console running.
 - **It sets the serial port to 115200,** which the firmware leaves at 103448 by its own log.
 - **It adds the `psci` node** to the device tree: PSCI 1.1, by `smc`. A core started with `CPU_ON`
   arrives at EL2 too, with the MMU off.
+
+### Signed boot
+
+With `SIGNED_BOOT=1` in the EEPROM's settings, the bootloader starts nothing but a `boot.img` whose signature,
+`boot.sig` beside it, is by the key whose public half is in the EEPROM. **So the board refuses every other
+system,** on an SD card too. `tools/bootimg.sh` signs all that it makes.
+
+```bash
+tools/eeprom.sh plain          # or signed
+tools/load.sh build/eeprom     # then r at bench, or replug
+```
+
+The console says `BOOT-EEPROM: UPDATED`, and the board resets and waits on USB again.
+
+- **What it refuses,** as tried on 2026-12-28 over USB: one changed byte, even where no file is; no signature;
+  another key's signature, also with that key's public half in the folder. The console says `Bad signature
+  boot.img` or `not found: boot.sig`, and [`tools/run.sh`](../tools/run.sh) repeats it.
+- **After a refusal** the bootloader's USB port is stuck until a reset. `BOOT_ORDER=0xf31` with
+  `MAX_RESTARTS=0` makes one, and the board waits on USB again about 9 s later.
+- **The check takes** 1.3 s for `bench` and 8 s for ASPIS's 96 MiB. It covers the whole image, used or not.
+- **`config.txt` beside `boot.img` isn't signed.** With the check on, the bootloader doesn't ask for it over USB.
+- **It protects against a wrong or damaged `boot.img`,** not against somebody who has the board: with a card
+  they can flash another bootloader ([why](../ROADMAP.md#trust)).
+- **If the key is lost or a flash fails,** an SD card flashes the board whatever its EEPROM holds, because the
+  chip's ROM looks for `recovery.bin` there first. stage0 writes one with the plain settings, and wipes the card:
+  `stage0 build eeprom --model pi4 --boot-order 0x31 --set BOOT_UART=1 --to zero`.
+
+*Not tried: a signed boot from an SD card.*
 
 ### Bench
 
