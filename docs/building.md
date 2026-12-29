@@ -1,6 +1,6 @@
 # Building
 
-> Last verified: 2026-12-28, on a Mac (M1).
+> Last verified: 2026-12-28, on a Mac (M1); what `tools/` builds 2026-12-29
 
 Homebrew: `aarch64-elf-gcc`, `make` (as `gmake`), `rustup`, `rpiboot`, `mtools`, `tio`, `tmux`,
 `dtc`; for ASPIS's boots in QEMU also `qemu`, `docker` and `colima`. Everything built goes in `build/`,
@@ -10,7 +10,7 @@ which git ignores.
 | --- | --- | --- |
 | Pi firmware, pinned | [`tools/firmware.sh`](../tools/firmware.sh) | `build/firmware/` |
 | The bench program | [`bench/build.sh`](../bench/build.sh) | `build/bench/`, a boot folder |
-| Trusted Firmware-A | [`tools/tfa.sh`](../tools/tfa.sh) | `build/bl31.bin`, 62 kB |
+| Trusted Firmware-A (TF-A), pinned | [`tools/tfa.sh`](../tools/tfa.sh) | `build/bl31.bin`, 41 kB, a release build |
 | A boot folder of any program | [`tools/bootimg.sh`](../tools/bootimg.sh) | the program, TF-A and the Pi firmware in one `boot.img` |
 | The Pi 400's bootloader, with our settings | [`tools/eeprom.sh`](../tools/eeprom.sh) | `build/eeprom/`, a boot folder that flashes it ([how](rig.md#signed-boot)) |
 | ASPIS and its loader | [`tools/aspis.sh`](../tools/aspis.sh) | `build/aspis/`, a boot folder |
@@ -20,6 +20,21 @@ which git ignores.
 none. A new key has to be flashed before the board takes what it signs. It is for development: its hash never
 goes in OTP. The signing scripts are `usbboot`'s, in `~/src`; the one for the EEPROM needs `pycryptodomex`, which
 `tools/eeprom.sh` installs in `build/venv/`.
+
+**The same sources give the same `boot.img`,** byte for byte, in whichever folder they are built (ADR 0038,
+rule 1), so anyone can rebuild one and compare. Tried on 2026-12-29 with both of ASPIS's builds, from two folders
+with a cargo home each.
+
+- **ASPIS's commit is an input,** and its time: a copy without `.git` needs `SOURCE_DATE_EPOCH=$(git log -1
+  --format=%ct)` from the clone.
+- **So are Homebrew's `aarch64-elf-gcc` and `mtools`,** which nothing pins. When another compiler gives another
+  `bl31.bin`, `tools/tfa.sh` stops, and its checksum is changed there by hand. `mtools` writes its version into
+  `boot.img`.
+- **`boot.sig` is the same only with the same key.** Compare `boot.img`.
+- **A `boot.img` that flashes the bootloader differs each time:** the board flashes only what is newer.
+
+*Not tried: whether Linux gives the same bytes as a Mac, and ASPIS's own check in its CI, which builds the Pi's
+files twice too.*
 
 **`bench` is linked for 0 and runs at `0x80000`, with nothing to relocate it.** Code
 that finds things relative to itself works; an address the linker stored in a table (`.got`) is
@@ -40,7 +55,7 @@ It installs the Rust its `rust-toolchain.toml` pins, and takes a few minutes the
 In `aspis/build/production/`: `kernel.elf` (11 MB, 1.6 MB without debug information), `initfs.img`
 (73 MB, 8.3 MB without) and `aspis.efi`.
 
-With `--rpi4` it makes the Pi's `initfs.img` too, in `rpi4/` there. With `--test-build` all of it goes in
+With `--rpi4` it makes the Pi's `initfs.img` and `loader.bin` too, in `rpi4/` there. With `--test-build` all of it goes in
 `aspis/build/test/`.
 
 **What a change touched:** [`tools/check.sh`](../tools/check.sh)` aspis-storage aspis-driver` tests and

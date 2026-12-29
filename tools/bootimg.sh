@@ -4,7 +4,10 @@
 # INITFS=<file> adds an initial image, which the firmware puts at 128 MiB in RAM.
 # EEPROM=<file> adds a bootloader, which the one on the board flashes (tools/eeprom.sh).
 # Everything is signed with the development key; a board that doesn't ask for that ignores it.
+# The same files give the same boot.img, whenever and wherever it is made, with the same mtools: the dates,
+# the volume's number, the files' order and the size are fixed. Not with EEPROM, whose date has to be new.
 set -eu
+export LC_ALL=C # the order of *
 prog=$(realpath "$1")
 initfs=${INITFS:+$(realpath "$INITFS")}
 eeprom=${EEPROM:+$(realpath "$EEPROM")}
@@ -16,7 +19,7 @@ cd "$(dirname "$0")/.."
 key=.secrets/dev.pem
 [ -e $key ] || { echo "no $key to sign with: tools/eeprom.sh makes one" >&2; exit 1; }
 tools/firmware.sh
-[ -e build/bl31.bin ] || tools/tfa.sh
+tools/tfa.sh
 fw=build/firmware files=$out/files
 rm -rf "$files" "$out/boot.img" "$out/boot.sig"
 mkdir -p "$files/overlays"
@@ -43,10 +46,16 @@ fi
 for line; do echo "$line" >>"$files/config.txt"; done
 # The bootloader takes everything in one FAT image, boot.img, of 180 MB at most; loose files over USB
 # stop after start4.elf. It is as many times 16 MiB as the files need, with 2 MiB to spare.
-sectors=$((($(du -sk "$files" | cut -f1) + 2048 + 16383) / 16384 * 32768))
+octets=$(cat "$files"/*.* "$files"/overlays/* | wc -c)
+sectors=$(((octets / 1024 + 2048 + 16383) / 16384 * 32768))
 [ $sectors -le 65536 ] && cluster=2 || cluster=8
-mformat -C -i "$out/boot.img" -T $sectors -h 8 -s 32 -c $cluster ::
-mcopy -s -i "$out/boot.img" "$files"/* ::
+# mtools takes this for the time now, and writes local time. 2026-01-01, which nothing reads.
+export SOURCE_DATE_EPOCH=1767225600 TZ=UTC0
+mformat -C -i "$out/boot.img" -T $sectors -h 8 -s 32 -c $cluster -N 41535049 ::
+mcopy -i "$out/boot.img" "$files"/*.* ::
+mmd -i "$out/boot.img" ::overlays
+mcopy -i "$out/boot.img" "$files"/overlays/* ::overlays
+unset TZ
 rm -r "$files"
 "$digest" -k $key -i "$out/boot.img" -o "$out/boot.sig"
 printf 'boot_ramdisk=1\nuart_2ndstage=1\n' >"$out/config.txt"

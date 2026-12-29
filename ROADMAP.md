@@ -73,8 +73,7 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 ## Steps
 
 1. **Review against ASPIS's bar:** fuzz targets for what the loader parses, its `unsafe` code, the
-   digest check, signing, repeatable builds, and what is trusted without being checked (the Pi's
-   firmware, TF-A).
+   digest check, signing, and what is trusted without being checked (the Pi's firmware, TF-A).
 2. **A console without the PiUART,** one cable fewer: a driver of the USB-C port's controller
    (DWC2) as a USB device with a serial endpoint. It speaks only once ASPIS's drivers run. The bootloader,
    TF-A, the loader with its passphrase, and the kernel have the PL011 alone, so the PiUART stays for early

@@ -131,7 +131,7 @@ tools/run.sh build/aspis-test 'boot complete' 120    # and type the passphrase a
 - **`poweroff` leaves the board to a replug,** and so does a kernel that panics or hangs.
 - **It has the Pi's own table of programs,** with `emmc2`. Its storage also gives the store a test's authority; the
   production build mounts that store as before.
-- **It needs two kernel arguments,** which `tools/aspis.sh` gives the loader: without `test.boot` the kernel runs its
+- **It needs two kernel arguments,** which ASPIS's build gives the loader: without `test.boot` the kernel runs its
   own tests and no root server; without `test.on-panic=halt` a panic ends in a call for QEMU, which isn't there.
 - **The monitor looks for keys every 50 ms,** and drops a line that came faster than the serial port holds. *Not
   tried:* a line of more than 16 characters sent at once from a script.
