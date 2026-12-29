@@ -23,14 +23,16 @@ What is ASPIS's goes on branches of ASPIS, in `aspis/`, written to its rules fro
 no panic on bad input, little `unsafe`, repeatable builds. This repo keeps the rig, the boot image, the
 board tests and our working notes. To offer, by the human, one change to a pull request:
 
-1. **The tests in QEMU take a newer QEMU's file name:** Homebrew's 11.2.0 has `edk2-aarch64-vars.fd`,
-   not `edk2-arm-vars.fd` ([what fails](docs/building.md#aspis)). A line or two, once the tests are
-   seen to pass on 11.2.0.
+1. **The tests in QEMU take a newer QEMU's file name:** a commit on `rpi4-boot`, which stands by itself
+   (`37576620`). Before it is offered, the whole set of boots runs on Homebrew's QEMU.
 2. **The kernel reads addresses through a bus's `ranges`,** so that it takes the Pi's own `/soc`. ASPIS's
    plan for the Pi 4 (its chunk C63) meets the same tree under UEFI, so this changes no decision.
 3. **The decision to allow a boot without UEFI** (its ADRs 0006 and 0041), for Nicole Roy to take. The
    human raises it once there is solid progress to show, such as drivers.
 4. **The loader,** with the code it shares with the UEFI stub moved to a crate of its own.
+5. **The drivers.** `rng200` is of use under UEFI too, once ASPIS finds devices under `/soc`: its device
+   manager looks only at children of `/`. With it go edits to ADR 0075 (the list of drivers) and ADR
+   0076 (what is still open for the Pi 4).
 
 The bring-up is worth doing whether or not the loader lands. If it doesn't, nobody has to maintain it.
 
@@ -61,16 +63,19 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **A driver for the Pi's random number generator,** to open the gate that names, time and networking
-   wait for ([how far ASPIS gets](docs/aspis.md#how-far-aspis-gets-on-a-pi-400)). ASPIS plans one in
-   its chunk C63, credited at 1 bit per octet (ADR 0076, rule 2). The device manager finds devices by
-   the device tree, so ours has to name it.
-2. **A disk:** storage waits for a block driver. Which disk, the SD card or one on USB, is open.
-3. **Signed path:** the same `boot.img`, signed with a development key; a changed byte is refused.
-4. **Review against ASPIS's bar:** fuzz targets for what the loader parses, its `unsafe` code, the
+1. **A disk:** storage waits for a block driver ([how far ASPIS
+   gets](docs/aspis.md#how-far-aspis-gets-on-a-pi-400)). From source only, *untested*:
+   - **The SD card** is one controller, `mmc@7e340000` (`brcm,bcm2711-emmc2`). **A disk on USB** needs
+     PCIe, the USB controller behind it, USB itself and its disks: four drivers.
+   - **The storage server waits for the entry `virtio-blk` by name,** and speaks `aspis.block` to it.
+   - **It gets the disk's key from the boot stub,** which makes it from a passphrase that a person types
+     (ADR 0097). Our loader asks for none and hands over no key.
+   - **Its store is a partition of its own** on the disk, by a GUID of ASPIS's.
+2. **Signed path:** the same `boot.img`, signed with a development key; a changed byte is refused.
+3. **Review against ASPIS's bar:** fuzz targets for what the loader parses, its `unsafe` code, the
    digest check, signing, repeatable builds, and what is trusted without being checked (the Pi's
    firmware, TF-A).
-5. **Later:** screen, USB storage from the Zero, a TPM.
+4. **Later:** screen, network, USB storage from the Zero, a TPM.
 
 **JTAG comes in at the first silent failure,** not before: serial may be enough.
 

@@ -13,7 +13,8 @@ up:
 
 - **`kernel.elf`,** the kernel.
 - **`initfs.img`,** the first programs, in ASPIS's own format (ADR 0037). `root-server` runs first
-  and starts the rest. Its drivers are for QEMU's `virt` machine: none is for a Pi.
+  and starts the rest. Its drivers are for QEMU's `virt` machine, but for
+  [one of ours](#a-driver-for-the-pi).
 
 On UEFI, a stub inside `aspis.efi` puts these in memory and enters the kernel. Our loader takes the
 stub's place; the kernel uses no UEFI once it runs (ADR 0039).
@@ -60,23 +61,49 @@ first line:
 | --- | --- |
 | 0.1 | "4 of 4 cores online" |
 | 0.2 | the root server starts |
-| 0.7-1.4 | `entropy-service`, `memory-server` and `device-manager` run; "0 devices, and no PCIe host bridge" |
+| 0.7-1.4 | `entropy-service`, `memory-server` and `device-manager` run; "1 devices, and no PCIe host bridge" |
+| 1.6 | `rng200` runs, the driver of the Pi's random number generator |
+| 2.5 | **the entropy gate opens** |
 | 32 | `bootfb` runs, without a screen, after waiting for QEMU's PCIe and random number drivers |
-| 52 | **storage isn't started: it needs `virtio-blk`,** a disk's driver |
-| 82 on | **"waiting to start names for the condition gate: not met",** and nothing more starts |
+| 52 | **storage isn't started: it needs `virtio-blk`,** a disk's driver; `names` and `time` run |
+| 72 | the IP server and the two that need it aren't started, for want of `virtio-net`; "boot complete: 6 entries" |
 
 **The gate** opens once `entropy-service` has 384 bits of randomness from a source it trusts (ADR
-0076). A Cortex-A72 has no instruction for it, so the one source is a driver's: QEMU's `virtio-rng`,
-as there is none for the Pi's own generator (`rng@7e104000`) yet. Names, time and networking all wait
-for the gate.
+0076). A Cortex-A72 has no instruction for it, so on a Pi the one source is `rng200`. Storage, names,
+time and networking all wait for the gate.
 
-**The watchdog hides this:** it resets the board at 15 s. To see the rest, make a boot folder without
-it, and replug the Pi 400 afterwards:
+**The watchdog hides what comes after 15 s,** when it resets the board; the gate can be seen with it
+(`tools/run.sh build/aspis 'gate is open'`). To see the rest, make a boot folder without it, and
+replug the Pi 400 afterwards:
 
 ```bash
 INITFS=aspis/build/production/initfs.img tools/bootimg.sh build/loader.bin build/aspis-long
-tools/run.sh build/aspis-long 'condition gate' 120
+tools/run.sh build/aspis-long 'boot complete' 120
 ```
+
+## A driver for the Pi
+
+`rng200` is the one there is. What makes a driver, by its example; all of it is in the initial image but
+the first:
+
+| Part | Where | What it says |
+| --- | --- | --- |
+| The device | `boot/rpi4/src/tree.rs`, our loader's device tree | its name, registers and interrupt, as a child of `/` |
+| The match | `crates/devices/src/tree.rs` | which driver a `compatible` string gets, and with which registers: whole pages |
+| The logic | `crates/driver/src/rng200.rs` | the registers, tested on the Mac against a model of the device |
+| The program | `programs/rng200/` | what ties the logic to the process and to the server it works for |
+| The entry | `tools/boot-manifest/src/entries/` | its share of the processor, and all that it may reach |
+| The image | `xtask/src/programs.rs` | that it is built and put in |
+
+- **A driver is a program without privileges.** The device manager asks for it, and the root server
+  starts it with its registers and the servers that its entry names, and nothing else.
+- **A device that uses DMA could reach all memory:** a Pi 4 probably has no IOMMU to stop it (ADR 0007,
+  Consequences). `rng200` uses none.
+- **The generator has no public description.** Raspberry Pi's manual has its interrupt alone.
+  `crates/driver/src/rng200.rs` says what is known and from whom; the nearest to the maker's word is the
+  part for this chip in
+  [Raspberry Pi's Linux](https://github.com/raspberrypi/linux/blob/rpi-6.18.y/drivers/char/hw_random/iproc-rng200.c).
+  It is GPL: read it for facts, and copy nothing into ASPIS.
 
 ## The hand-off (ADR 0041)
 
@@ -125,6 +152,7 @@ From its device tree, translated to physical addresses, and Trusted Firmware-A's
 | UART (PL011) | `0xfe201000` | SPI 121, level high; free for GPIO 14/15 with `dtoverlay=disable-bt` |
 | GIC-400 distributor | `0xff841000`, `0x1000` | |
 | GIC-400 CPU interface | `0xff842000`, `0x2000` | then `0xff844000` and `0xff846000`, `0x2000` each |
+| Random number generator (RNG200) | `0xfe104000`, `0x28` | alone in its page; VideoCore interrupt 61, unused; 90 kB/s |
 | Timer | | PPIs 13, 14, 11, 10, level low; 54 MHz |
 | RAM | `0`-`0x3b300000`, `0x40000000`-`0xfc000000` | as the firmware fills in the tree's `memory` node, which is empty in the file; the VideoCore has the 77 MiB between |
 

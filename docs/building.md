@@ -3,7 +3,8 @@
 > Last verified: 2026-12-28, on a Mac (M1).
 
 Homebrew: `aarch64-elf-gcc`, `make` (as `gmake`), `rustup`, `rpiboot`, `mtools`, `tio`, `tmux`,
-`dtc`. Everything built goes in `build/`, which git ignores.
+`dtc`; for ASPIS's boots in QEMU also `qemu`, `docker` and `colima`. Everything built goes in `build/`,
+which git ignores.
 
 | What | How | Gives |
 | --- | --- | --- |
@@ -30,7 +31,7 @@ PATH=/opt/homebrew/opt/rustup/bin:$PATH cargo xtask build    # brew's rustup isn
 
 It installs the Rust its `rust-toolchain.toml` pins, and takes a few minutes the first time.
 In `aspis/build/production/`: `kernel.elf` (11 MB, 1.6 MB without debug information), `initfs.img`
-(73 MB, 8.3 MB without) and `aspis.efi`. No Docker is needed, as only its GRUB is built with it.
+(73 MB, 8.3 MB without) and `aspis.efi`.
 
 **The loader's own checks,** in `aspis/`, with the same `PATH` and `CARGO_TARGET_DIR=$PWD/target/rpi4`:
 
@@ -48,10 +49,26 @@ cargo clippy --locked --release -p aspis-rpi4 --features loader --bins --target 
 - **What runs on the Mac:** `cargo xtask test --host --shard 1/4`, to `4/4`, then `cargo xtask lint`.
   Shards 1 and 2 take about 20 minutes each. One at a time: two together put a load of 80 on 8 cores,
   and some tests have time limits. `caffeinate -is` before the command keeps the Mac awake.
-- **What boots in QEMU doesn't run here.** ASPIS copies `edk2-arm-vars.fd` from the QEMU it finds.
-  ASPIS pins QEMU 11.1.3, which has it; Homebrew's 11.2.0 has `edk2-aarch64-vars.fd` instead, and
-  `xtask` panics (`xtask/src/qemu.rs`, `fs::copy`). Its boots through GRUB need Docker too. ASPIS's CI
-  runs them on every pull request.
+- **What boots in QEMU:** [`tools/qemu.sh`](../tools/qemu.sh)` test --qemu --shard 1/3`, to `3/3`. The
+  whole set hasn't been run here, only [single rows](#one-boot-in-qemu). ASPIS's CI runs it on every
+  pull request.
+
+### One boot in QEMU
+
+```bash
+tools/qemu.sh boot-test devices-a72-v2 entropy-bus-a72-v2    # a wrong name lists them all
+```
+
+A row takes about a minute, and a few minutes more when something has to be built.
+
+- **Through `tools/qemu.sh`, or the time limits pass.** ASPIS's programs run on small shares of time, so
+  QEMU is mostly idle, and macOS runs an idle program slowly: `entropy-service` then doesn't start
+  within its 10 s. The script keeps two cores busy meanwhile.
+- **GRUB has to be there once,** in `aspis/build/grub/`, and is built in Docker: `colima start`, then in
+  `aspis/`, with the same `PATH`, `cargo xtask grub`, then `colima stop`.
+- **Homebrew's QEMU does,** though ASPIS pins another version.
+- **What they are good for here:** the drivers of QEMU's devices, and whatever a change moves in code
+  that the Pi's drivers share with them. Nothing in QEMU has the Pi's devices.
 
 ## Upstream sources
 
