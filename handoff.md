@@ -8,13 +8,20 @@ Both the production and the test build boot so on the board, to "boot complete",
 `reboot`. ASPIS's part is `ab2ab613` on `rpi4-boot` in `aspis/`. Its check in ASPIS's CI (`tools/ci/reproducible.sh`) hasn't run
 with the Pi's files yet.
 
+**The review against ASPIS's bar is done** ([step 1](ROADMAP.md#steps)). Its last part is the fuzz target
+`sdcard-answers` (`2a3cede9`): an SD card that lies, 880,000 runs in 1.03 CPU-hours, no finding. It is ASPIS's 89th
+target, so its nightly CI gets a twelfth shard, which hasn't run yet. Before it, `40686139` gives a card's start or
+request one deadline for all its waits; the board boots with it, card and storage included.
+
 **The loader says that firmware without UEFI started it** (`b28d9b20`), and the kernel prints so on the board. The value
 is new in the boot information (1.5) and in ADR 0041, whose edit is Nicole Roy's to accept, with the loader's pull
-request. If it is refused, the loader leaves that record out. The branch is ready to push up to there; the human's fork
-has it up to `627e25a0`.
+request. If it is refused, the loader leaves that record out.
+
+**`rpi4-boot` is ready to push** up to `2a3cede9`; the human's fork has it up to `627e25a0`. Only the last two commits
+have a `Signed-off-by:` line; ASPIS's CI wants one on each.
 
 **ASPIS's whole suite last ran on `60c7182d`:** all passed but three tests, which `02a7974f` mends. Since then only the
-changed crates' tests ran.
+changed crates' tests ran, and on `2a3cede9` the fuzz gate's and `cargo xtask lint`.
 
 Signed boot is on, and no OTP is written ([signed boot](docs/rig.md#signed-boot)).
 
@@ -29,11 +36,9 @@ None.
 2. Report what you read, what you skipped and why, and what you take the task to be; wait for the human's go-ahead.
    They are learning ASPIS and the Pi's boot: say what each part is for.
 3. **ASPIS's whole suite,** on the last commit of `rpi4-boot`, some night when the human says so: [`tools/suite.sh`](tools/suite.sh), just
-   under two hours, without the Pi, and with no edits in `aspis/` meanwhile.
-4. **What is left of the review** ([step 1](ROADMAP.md#steps)), to be designed with the human first: a fuzz target for
-   the card's answers (`crates/sdcard`), which ADR 0068, rule 1 asks for. The partition table and the store have
-   theirs, and the device tree needs none. Read ADR 0068, `fuzz/README.md`, `boot/rpi4/src/disk.rs` and the
-   partition table's target for it.
+   under two hours, without the Pi, and with no edits in `aspis/` meanwhile. It stops below 8 GB free, and took 22 GB
+   last time: 13 were free on 2026-12-29, so make room first.
+4. **The next step** of the [roadmap](ROADMAP.md#steps), which the human chooses.
 
 The bench: the PiUART and the Pi 400 on the USB hub; the Mac's charger is in its other port. **The Pi 400 runs the
 test build with the card in,** so `tools/run.sh` resets it, without a replug. `build/aspis`, the production build, is
