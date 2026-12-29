@@ -23,10 +23,15 @@ have a `Signed-off-by:` line; ASPIS's CI wants one on each.
 **ASPIS's whole suite last ran on `60c7182d`:** all passed but three tests, which `02a7974f` mends. Since then only the
 changed crates' tests ran, and on `2a3cede9` the fuzz gate's and `cargo xtask lint`.
 
+**`bench` is a serial port on the USB-C cable** ([how](docs/rig.md#bench)), without DMA, tried on the board both ways and
+through resets. ASPIS has no such driver yet.
+
 Signed boot is on, and no OTP is written ([signed boot](docs/rig.md#signed-boot)).
 
 ## Open decisions
-None.
+**The design of ASPIS's USB console, output first:** a design is to be written into the [roadmap](ROADMAP.md#steps) and
+approved before any code. What turns on it: a program has to read the kernel's log, which the boot manifest can't
+grant today, and that change is Nicole Roy's to accept.
 
 ## Next session
 1. Read [`docs/index.md`](docs/index.md), then in full [`docs/aspis.md`](docs/aspis.md) and
@@ -39,10 +44,11 @@ None.
    under two hours, without the Pi, and with no edits in `aspis/` meanwhile. It stops below 8 GB free. `aspis/target`
    and `aspis/build/fuzz/target-host` were deleted for it on 2026-12-29, which left 65 GB: it builds them again (51 GB
    as they were), so it takes longer.
-4. **The next step** of the [roadmap](ROADMAP.md#steps), which the human chooses.
+4. **ASPIS's console on the USB-C cable,** step 1 of the [roadmap](ROADMAP.md#steps), once its design is approved. Read
+   [`bench/usb.c`](bench/usb.c) for it.
 
-The bench: the PiUART and the Pi 400 on the USB hub; the Mac's charger is in its other port. **The Pi 400 runs the
-test build with the card in,** so `tools/run.sh` resets it, without a replug. `build/aspis`, the production build, is
+The bench: the PiUART and the Pi 400 on the USB hub; the Mac's charger is in its other port. **The Pi 400 runs
+`bench` with the card in,** so `tools/run.sh` resets it, without a replug. `build/aspis`, the production build, is
 older than `b28d9b20`. **It refuses anything unsigned:** before another use of it, flash the plain bootloader
 ([how](docs/rig.md#signed-boot)). The card has ASPIS's store, for tests alone, with the passphrase
 `bench otter violin candle`; `E` and then `P` at `bench` make it new. The Zero is off.

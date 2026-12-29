@@ -1,4 +1,4 @@
-// What bench's files give each other: the serial port, registers, the SD card, and a partition table.
+// What bench's files give each other: the serial port, registers, USB, the SD card, and a partition table.
 #include <stdint.h>
 
 #define REG(a) (*(volatile uint32_t *)(uintptr_t)(a))
@@ -6,6 +6,18 @@
 void put(char c);
 void puts_(const char *s);
 void hex(uint64_t v);
+
+// Makes the USB-C port a serial port too, which says and hears what the other does. It says why if it can't,
+// and then the rest do nothing.
+void usb_start(void);
+// Does what there is to do. Has to be called every few milliseconds.
+void usb_poll(void);
+// Queues an octet to send. It never waits.
+void usb_put(char c);
+// The next octet typed there, or -1.
+int usb_key(void);
+// Sends what is queued, for 100 ms at most, and leaves the bus.
+void usb_stop(void);
 
 // Looks at the SD card. It only reads.
 void sd_probe(void);

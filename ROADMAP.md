@@ -72,10 +72,10 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **A console without the PiUART,** one cable fewer: a driver of the USB-C port's controller
-   (DWC2) as a USB device with a serial endpoint. It speaks only once ASPIS's drivers run. The bootloader,
+1. **ASPIS's console on the USB-C cable,** as [`bench` has it](docs/rig.md#bench): first a driver that sends the
+   kernel's log, then typing at the test build's monitor. It speaks only once ASPIS's drivers run. The bootloader,
    TF-A, the loader with its passphrase, and the kernel have the PL011 alone, so the PiUART stays for early
-   failures. *Untested,* and whether it works without DMA is to be looked up.
+   failures.
 2. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
    something that keeps ASPIS writing first, which nothing in the Pi's image does.
 3. **Later:** screen, network, USB storage from the Zero, a TPM. And a service that asks the firmware for

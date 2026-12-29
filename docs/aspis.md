@@ -233,6 +233,7 @@ From its device tree, translated to physical addresses, and Trusted Firmware-A's
 | GIC-400 CPU interface | `0xff842000`, `0x2000` | then `0xff844000` and `0xff846000`, `0x2000` each |
 | Random number generator (RNG200) | `0xfe104000`, `0x28` | alone in its page; VideoCore interrupt 61, unused; 90 kB/s |
 | SD card controller (EMMC2) | `0xfe340000`, `0x100` | alone in its page; SPI 126, level high, shared with the Wi-Fi's controller; [more](#the-sd-cards-controller) |
+| USB-C port's controller (DWC2) | `0xfe980000`, `0x10000` | SPI 73, level high; [more](#the-usb-c-ports-controller) |
 | Timer | | PPIs 13, 14, 11, 10, level low; 54 MHz |
 | RAM | `0`-`0x3b300000`, `0x40000000`-`0xfc000000` | as the firmware fills in the tree's `memory` node, which is empty in the file; the VideoCore has the 77 MiB between |
 
@@ -267,6 +268,21 @@ An SD Host Controller 3.0, as the SD Association specifies it (Part A2). Read wi
 
 - **A small write is slow:** 2.8 ms for 4 KiB, 6.4 ms at worst, until the card says that it has finished
   (`CMD13`). That is this card's doing, not the copying's.
+
+### The USB-C port's controller
+
+Synopsys's DWC2, version 2.80a, which has no public manual. What is known of its registers is from
+[TinyUSB](https://github.com/hathach/tinyusb/tree/master/src/portable/synopsys/dwc2) (MIT). Run as a USB device with
+[`bench/usb.c`](../bench/usb.c) on 2026-12-29.
+
+- **It has no power when our program starts,** though the board was just loaded through it. The Pi's firmware turns it
+  on when asked through its mailbox (property `0x00028001`, device 3), in 25 ms.
+- **It works without DMA:** the processor copies each word to and from its FIFOs. DMA is off after its reset, and is
+  bit 5 of `GAHBCFG` (`0x008`).
+- **Whoever has its registers can turn DMA on,** and the board has nothing that would confine it. The first page
+  (`0x0000`-`0x0fff`) has that bit and the addresses; the FIFOs are in the pages after it, one for each endpoint.
+- **Polling is enough for a serial port** at full speed, 12 Mbit/s: a key's echo takes 1 ms. *Not tried:* high speed,
+  and its interrupt.
 
 ### Its clocks drop after a minute
 

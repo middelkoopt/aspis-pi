@@ -1,11 +1,11 @@
 // The bench program, for a Pi 4 or 400: it runs in place of ASPIS, to learn a device before its driver is
 // written and to get the board ready. Nothing that ships uses it.
 //
-// It prints a line a second on the serial port (GPIO 14/15, PL011, 115200) and blinks GPIO 42 (a Pi 400's
-// power light, a Pi 4's green one). It runs under Trusted Firmware-A, and tries what ASPIS needs of it:
-// prints the device tree's psci node, starts a second core, and resets the board. What the keys do is in
-// its first line. The MMU is off throughout, so the two cores see each other's writes without cache
-// maintenance.
+// It prints a line a second on the serial port (GPIO 14/15, PL011, 115200) and on the USB-C port, and blinks
+// GPIO 42 (a Pi 400's power light, a Pi 4's green one). It runs under Trusted Firmware-A, and tries what
+// ASPIS needs of it: prints the device tree's psci node, starts a second core, and resets the board. What
+// the keys do is in its first line. The MMU is off throughout, so the two cores see each other's writes
+// without cache maintenance.
 #include "bench.h"
 
 #define GPIO 0xfe200000u
@@ -13,8 +13,9 @@
 
 void put(char c) {
 	while (REG(UART + 0x18) & (1 << 5)) // FR.TXFF
-		;
+		usb_poll();
 	REG(UART) = (uint32_t)c;
+	usb_put(c);
 }
 
 void puts_(const char *s) {
@@ -55,26 +56,33 @@ static void drain(void) {
 
 static uint32_t sd_wanted; // the key
 
-// Waits, and serves what is typed: r resets, s asks for a look at the SD card, E for its erasure and P
-// for its partition; all is echoed.
+// Serves a key: r resets, s asks for a look at the SD card, E for its erasure and P for its partition; all
+// is echoed.
+static void typed(uint32_t c) {
+	puts_("typed 0x");
+	hex(c);
+	if (c == 'r') {
+		puts_(": SYSTEM_RESET\n");
+		drain();
+		usb_stop();
+		psci(0x84000009, 0, 0, 0);
+		puts_("SYSTEM_RESET came back");
+	}
+	if (c == 's' || c == 'E' || c == 'P')
+		sd_wanted = c;
+	puts_("\n");
+}
+
+// Waits, and serves what is typed on either port.
 static void wait_ms(uint64_t ms) {
 	uint64_t f, t, now;
 	__asm__ volatile("mrs %0, cntfrq_el0; isb; mrs %1, cntpct_el0" : "=r"(f), "=r"(t));
 	do {
-		if (!(REG(UART + 0x18) & (1 << 4))) { // FR.RXFE
-			uint32_t c = REG(UART) & 0xff;
-			puts_("typed 0x");
-			hex(c);
-			if (c == 'r') {
-				puts_(": SYSTEM_RESET\n");
-				drain();
-				psci(0x84000009, 0, 0, 0);
-				puts_("SYSTEM_RESET came back");
-			}
-			if (c == 's' || c == 'E' || c == 'P')
-				sd_wanted = c;
-			puts_("\n");
-		}
+		int key = usb_key();
+		if (key >= 0)
+			typed((uint32_t)key);
+		if (!(REG(UART + 0x18) & (1 << 4))) // FR.RXFE
+			typed(REG(UART) & 0xff);
 		__asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(now));
 	} while (now - t < f / 1000 * ms);
 }
@@ -210,6 +218,7 @@ void bench(uint64_t dtb) {
 		"ASPIS's partition\n");
 	show_node(dtb, "psci");
 	start_second();
+	usb_start();
 	for (uint64_t n = 0;; n++) {
 		puts_("aspis-pi bench ");
 		hex(n);

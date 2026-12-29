@@ -105,6 +105,18 @@ core, then prints a line a second and blinks the power light (GPIO 42). On the c
 | `E` | erases the card's two ends, which leaves it blank |
 | `P` | gives a blank card a partition table with ASPIS's store, 16 GiB; refuses one that isn't blank |
 
+**It is a serial port on the USB-C cable too,** `/dev/cu.usbmodemaspisbench1` on the Mac, which says and hears
+what the PiUART does: `tio /dev/cu.usbmodemaspisbench1` (leave with Ctrl-t, q).
+
+- **It is there once `bench` runs,** 11 to 13 s after a reset. The bootloader and Trusted Firmware-A speak on the
+  PiUART alone, and `tools/run.sh` listens there.
+- **Opening it shows the last 4 KiB** that were said before. A program that empties the port's input as it opens it,
+  as Python's `tty.setraw` does unless told otherwise, loses some of that.
+- **It waits while `bench` works on the SD card.**
+- **Its USB number is one for private tests** (`1209:0001`, pid.codes), so nothing that ships may use it.
+
+*Not tried: the cable pulled while the port is open, a Mac that sleeps, another computer.*
+
 ### The SD card
 
 **It may stay in if nothing on it boots,** as ours, with ASPIS's store: the bootloader tries it first, says "No
