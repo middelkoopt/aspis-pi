@@ -3,7 +3,8 @@
 # Pi's initial image, then the loader, which carries the kernel and the image's digest.
 # Then: tools/run.sh build/aspis 'cores online'
 # The board resets itself 15 s after the loader starts, whatever runs then, and waits on USB again:
-# the kernel listens for no key.
+# the kernel listens for no key. Not with a store on the SD card: the loader then asks for its
+# passphrase and turns that off, and only a replug helps.
 set -eu
 cd "$(dirname "$0")/.."
 PATH=/opt/homebrew/opt/rustup/bin:$PATH # brew's rustup isn't on the PATH

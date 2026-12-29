@@ -10,8 +10,8 @@ Planned, not built. Facts marked *untested* come from documentation or source on
 - **`bl31.bin`** is Trusted Firmware-A, unmodified. ASPIS starts cores and resets only through
   PSCI (its ADR 0052), which the Pi's default armstub doesn't offer.
 - **The loader** is ours, `boot/rpi4` in ASPIS's tree ([as built](docs/aspis.md#our-loader)). Of what
-  the UEFI stub does it leaves out the kernel's symbols, the panic region, a seed, a screen and the
-  disk's passphrase, each of which the kernel or the root server goes on without.
+  the UEFI stub does it leaves out the kernel's symbols, the panic region, a seed and a screen, each of
+  which the kernel or the root server goes on without.
 - **The device tree:** ASPIS refuses a UART or interrupt controller under `/soc`, where the Pi
   has both. The loader passes a small tree of its own until the kernel reads `ranges`.
 - **One artifact:** everything ships in one `boot.img`, in development too, so that signing it
@@ -69,24 +69,17 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **A volume on the SD card** ([storage as it is](docs/aspis.md#storage)). The human's card of 128 GB is
-   blank and may be erased at will.
-   - **The loader asks for the passphrase,** as the UEFI stub does (the human's decision). `aspis-unlock`
-     has the whole conversation, and wants four things: the disks, read through `crates/sdcard`; a console,
-     the serial port; 16 random octets, from `rng200`; and memory, up to 256 MiB, for Argon2id. The key goes
-     to the kernel in a page of its own (record 14, memory type `BootKeys`), cleaned from the caches.
-   - **The card gets a partition table** with a store of 16 GiB at the most, and nothing that boots.
-   - **Then try it:** a first start, a later one, a wrong passphrase, a card taken out, an empty slot. Any
-     passphrase will do, typed on the console: none of this is secret. It never goes into an image.
-2. **A console without the PiUART,** so that the Mac's second port is free to charge it: a driver of the USB-C
-   port's controller (DWC2) as a USB device with a serial endpoint. It speaks only once ASPIS's drivers run.
-   The bootloader, TF-A, the loader with its passphrase, and the kernel have the PL011 alone, so the PiUART
-   stays for early failures. *Untested,* and whether it works without DMA is to be looked up.
-3. **Signed path:** the same `boot.img`, signed with a development key; a changed byte is refused.
-4. **Review against ASPIS's bar:** fuzz targets for what the loader parses, its `unsafe` code, the
+1. **Signed path** ([what it is for](#trust)): the same `boot.img`, signed with a development key; a changed
+   byte is refused.
+2. **Review against ASPIS's bar:** fuzz targets for what the loader parses, its `unsafe` code, the
    digest check, signing, repeatable builds, and what is trusted without being checked (the Pi's
    firmware, TF-A).
-5. **Later:** screen, network, USB storage from the Zero, a TPM. And a service that asks the firmware for
+3. **A console without the PiUART,** so that the Mac's second port is free to charge it: a driver of the USB-C
+   port's controller (DWC2) as a USB device with a serial endpoint. It speaks only once ASPIS's drivers run.
+   The bootloader, TF-A, the loader with its passphrase, and the kernel have the PL011 alone, so the PiUART
+   stays for early failures. *Untested,* and whether it works without DMA is to be looked up. For now the
+   Mac's battery does, and a hub that passes power through might.
+4. **Later:** screen, network, USB storage from the Zero, a TPM. And a service that asks the firmware for
    speed when there is work ([why](docs/aspis.md#its-clocks-drop-after-a-minute)); ASPIS has power
    management open as D164. Until then the Pi runs slowly, which spares the Mac's battery.
 

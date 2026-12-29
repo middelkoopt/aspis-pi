@@ -35,12 +35,15 @@ board.
 | `0`-`0x80000` | Trusted Firmware-A |
 | `0x80000` up | the loader, with the kernel's ELF inside; free once the kernel runs |
 | `0x2000000` | the kernel, 2.5 MB |
-| `0x4000000` | the boot information, 64 KiB, then the device tree |
+| `0x4000000` | the boot information, 64 KiB, then the device tree, then a page each for the disk's key and the key service's |
 | `0x5000000` | the root server, 0.8 MB |
 | `0x8000000` | the initial image, 73 MB; `config.txt` says so (`initramfs`), and the loader takes the place from the device tree |
+| `0x10000000` | the loader's heap, 288 MiB, which only [the passphrase](#the-passphrase) takes; free once the kernel runs |
 
-- **It uses the UEFI stub's `elf.rs`, `root.rs` and `handoff.rs`** where they are, unchanged. So the
-  line about the root server begins with "aspis stub".
+- **It shares the UEFI stub's `elf.rs`, `root.rs` and `handoff.rs`,** where they are. So the line about the
+  root server begins with "aspis stub".
+- **When it can't go on,** it says why, turns the watchdog off, and waits for Enter. Then it resets the
+  board.
 - **Its device tree, memory map and page tables are tested on the Mac,** the first two with the crates
   the kernel reads them with (`tests/handover.rs`).
 - **The memory map leaves no gap below the device registers:** the kernel gives any address the map
@@ -49,8 +52,28 @@ board.
 - **The kernel's first line comes 1.3 s after the loader's last.** It zeroes all free RAM before it says
   anything, at about 3 GB/s; with 1 GB (`total_mem=1024` in `config.txt`) it takes 0.3 s.
 - **It turns the MMU and the caches on before it reads the image,** with tables of its own that map RAM
-  and the serial port alone; it hashes 73 MB in 0.35 s. Until then unaligned accesses and atomics
+  and the devices it uses; it hashes 73 MB in 0.35 s. Until then unaligned accesses and atomics
   fault. `handoff.rs` turns them off again. An exception at EL2 is printed.
+
+### The passphrase
+
+ASPIS's store is always encrypted, and whatever boots ASPIS asks for its passphrase (ADR 0097). The crate
+`aspis-unlock` does all of it, for the UEFI stub and for us: it finds the store, asks, makes the key, and
+fills the page that the kernel hands to the storage server unread. `boot/rpi4/src/disk.rs` gives it the
+board:
+
+| It needs | It gets |
+| --- | --- |
+| Disks, to read alone | the SD card, through `crates/sdcard` |
+| A console | the serial port. A key that sends more than one octet, such as an arrow, counts as its octets |
+| 16 random octets, twice | 512 from `rng200` each time, hashed: a new lock's salt and step, which aren't secret |
+| Memory for Argon2id, 256 MiB | the loader's heap, with the allocator `rlsf` (`heap.rs`) |
+
+- **What a try takes:** 2.0 s, and 4.9 s once [the clocks have dropped](#its-clocks-drop-after-a-minute).
+- **What happens without a prompt:** with an empty slot, or a card without a store, the boot goes on, and the
+  node has no storage. A card that is there and can't be started ends the boot, as it may have the store.
+- **Afterwards** 64 KiB of stack are overwritten, twice what the prompt took (33 KB), and the registers; and
+  the heap, which clears itself, is written out of the caches.
 
 ## How far ASPIS gets on a Pi 400
 
@@ -65,8 +88,11 @@ first line:
 | 1.6-1.8 | `rng200` runs, the driver of the Pi's random number generator, and `emmc2`, the SD card's |
 | 2.5 | **the entropy gate opens** |
 | 32 | `bootfb` runs, without a screen, after waiting for QEMU's PCIe and random number drivers |
-| 32 | **storage reads the card,** finds no partition for a store on a blank one, and ends; `names` and `time` run |
-| 53 | the IP server and the two that need it aren't started, for want of `virtio-net`; "boot complete: 6 entries" |
+| 32-35 | **storage mounts its volume,** which it formats first if it is new; `names` and `time` run |
+| 55 | the IP server and the two that need it aren't started, for want of `virtio-net`; "boot complete: 7 entries" |
+
+That is with a card and its passphrase typed in the first minute. Later the chip is slower, and with an empty
+slot the boot waits for the card's driver, 20 s more.
 
 [`tools/boot.sh`](../tools/boot.sh) shows the last boot so, on one screen.
 
@@ -74,9 +100,10 @@ first line:
 0076). A Cortex-A72 has no instruction for it, so on a Pi the one source is `rng200`. Storage, names,
 time and networking all wait for the gate.
 
-**The watchdog hides what comes after 15 s,** when it resets the board; the gate can be seen with it
-(`tools/run.sh build/aspis 'gate is open'`). To see the rest, make a boot folder without it, and
-replug the Pi 400 afterwards:
+**The watchdog hides what comes after 15 s,** when it resets the board; the gate can be seen with it, and
+with the slot empty (`tools/run.sh build/aspis 'gate is open'`). The loader turns it off when it asks for a
+passphrase, since a person may take longer (ADR 0097, rule 1). So with the card in, or to see the rest without
+it, replug the Pi 400 afterwards. A boot folder without the watchdog:
 
 ```bash
 INITFS=aspis/build/production/rpi4/initfs.img tools/bootimg.sh build/loader.bin build/aspis-long
@@ -88,17 +115,21 @@ tools/run.sh build/aspis-long 'boot complete' 120
 - **All that runs is in RAM.** The initial image has every program, and comes with the boot files. The disk
   is for what a node keeps: objects, which programs map into memory, and whose pages the storage server
   reads when they are touched. A change is durable once its program commits it (ADR 0077).
-- **A volume is always encrypted,** under a passphrase that a person types at each start (ADR 0097). It is a
-  partition of 16 GiB at the most (`crates/storage/src/volume.rs`). Our loader asks for no passphrase, so
-  there is no volume on the Pi.
+- **A volume is always encrypted,** under a passphrase that a person types at each start
+  ([how](#the-passphrase)). It is a partition of 16 GiB at the most (`crates/storage/src/volume.rs`).
+  Storage formats an empty one, in 3 s. Our card has one, made with [`bench`](rig.md#bench).
 - **The Pi has an initial image of its own,** `cargo xtask build --rpi4`: ASPIS's, but that storage uses
   `emmc2`. A manifest's entry names the one driver whose disk it uses, and ASPIS's own names `virtio-blk`.
 - **The loader asks the slot for a card,** and puts the controller into the device tree only if one answers.
   The disk's driver is critical: one that found no card would have the node start again and again.
 - **Another card in the slot isn't written.** The driver ends if the card's identity changes, and storage
   uses no disk with another serial number than it had at first.
+- **A card that is gone when storage wants it ends the boot:** the driver starts four times, says each time
+  that there is no card, and is critical. The node then stays as it is until somebody cuts its power. It
+  would restart by itself if it had memory that keeps a count of its boots, which our loader doesn't give it.
+- **A card that is out while nobody uses it isn't noticed.**
 
-*Not tried on the board: an empty slot, a card that is taken out, and a write by ASPIS.*
+*Not tried on the board: a card that is taken out during a write.*
 
 ## A driver for the Pi
 
@@ -185,7 +216,7 @@ The board's name, `raspberrypi,400`, isn't in the kernel's table of timings, whi
 ### The SD card's controller
 
 An SD Host Controller 3.0, as the SD Association specifies it (Part A2). Read with
-[`hello/sd.c`](../hello/sd.c) on 2026-12-28, with a card of 128 GB.
+[`bench/sd.c`](../bench/sd.c) on 2026-12-28, with a card of 128 GB.
 
 - **"Card inserted" is always set,** with an empty slot too: the controller says that its slot is for a
   soldered chip (Capabilities, bits 31-30), and Raspberry Pi's device tree has `broken-cd`. A card is

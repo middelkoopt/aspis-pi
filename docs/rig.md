@@ -27,21 +27,25 @@ card that stage0 wrote:
 changed. With nothing bootable on a card, it waits on USB as "BCM2711 Boot".
 
 ```bash
-hello/build.sh
-tools/load.sh build/hello      # then type r on the console, or replug the Pi 400's USB-C cable
+bench/build.sh
+tools/load.sh build/bench      # then type r on the console, or replug the Pi 400's USB-C cable
 ```
 
-Or in one step, with a deadline: `tools/run.sh build/hello 'hello 2:'` resets, loads, waits for the
+Or in one step, with a deadline: `tools/run.sh build/bench 'bench 2:'` resets, loads, waits for the
 text and prints what was said. It needs the console running.
 
 **Three things bring the board back to waiting on USB:**
 
-- **`r` typed at `hello`,** which calls Trusted Firmware-A's `SYSTEM_RESET`: about 10 s from the key to
+- **`r` typed at `bench`,** which calls Trusted Firmware-A's `SYSTEM_RESET`: about 10 s from the key to
   the new program.
 - **The watchdog.** With `kernel_watchdog_timeout=15` in `config.txt` the firmware starts it, and the
   board resets 15 s after the program starts, whatever it does by then. ASPIS's boot folder has it, as
-  its kernel listens for no key. For `hello`: `hello/build.sh kernel_watchdog_timeout=15`.
-- **A replug,** for a program that crashed without either.
+  its kernel listens for no key, but ASPIS's loader
+  [turns it off](aspis.md#how-far-aspis-gets-on-a-pi-400) when it asks for a passphrase. For `bench`:
+  `bench/build.sh kernel_watchdog_timeout=15`.
+- **A replug,** for all else.
+
+**What the boot consists of:**
 
 - **Everything goes in one `boot.img`,** a FAT16 image, with `boot_ramdisk=1` in a `config.txt`
   beside it. With loose files the transfer stops after `start4.elf` and `fixup4.dat`.
@@ -57,12 +61,24 @@ text and prints what was said. It needs the console running.
 - **It adds the `psci` node** to the device tree: PSCI 1.1, by `smc`. A core started with `CPU_ON`
   arrives at EL2 too, with the MMU off.
 
-[`hello/`](../hello) prints the `psci` node, starts a second core, then prints a line a second and
-blinks the power light (GPIO 42). `s` on the console has it look at the SD card, which it only reads; `E` erases the card's
-two ends, which leaves it blank.
+### Bench
 
-**The card may stay in if nothing on it boots:** the bootloader tries it first, and goes on to USB in the same
-time as without one. A card that may boot goes in after the program runs, and comes out before a reset.
+[`bench/`](../bench) is a program that runs in place of ASPIS, to learn a device before its driver is
+written and to get the board ready; nothing that ships uses it. It prints the `psci` node, starts a second
+core, then prints a line a second and blinks the power light (GPIO 42). On the console:
+
+| Key | What it does |
+| --- | --- |
+| `r` | resets the board |
+| `s` | looks at the SD card, which it only reads |
+| `E` | erases the card's two ends, which leaves it blank |
+| `P` | gives a blank card a partition table with ASPIS's store, 16 GiB; refuses one that isn't blank |
+
+### The SD card
+
+**It may stay in if nothing on it boots,** as ours, with ASPIS's store: the bootloader tries it first, says "No
+bootable partitions", and goes on to USB in the same time as without one. A card that may boot goes in after
+the program runs, and comes out before a reset.
 
 ## The Zero 2 W
 
