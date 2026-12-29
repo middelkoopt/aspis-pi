@@ -63,10 +63,11 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **A disk:** storage waits for a block driver ([how far ASPIS
-   gets](docs/aspis.md#how-far-aspis-gets-on-a-pi-400)). From source only, *untested*:
-   - **The SD card** is one controller, `mmc@7e340000` (`brcm,bcm2711-emmc2`). **A disk on USB** needs
-     PCIe, the USB controller behind it, USB itself and its disks: four drivers.
+1. **A disk, the SD card:** storage waits for a block driver ([how far ASPIS
+   gets](docs/aspis.md#how-far-aspis-gets-on-a-pi-400)). The human has a card of 128 GB for it, which may
+   be erased. From source only, *untested*:
+   - **It is one controller,** `mmc@7e340000` (`brcm,bcm2711-emmc2`). A disk on USB would need PCIe, the
+     USB controller behind it, USB itself and its disks: four drivers.
    - **The storage server waits for the entry `virtio-blk` by name,** and speaks `aspis.block` to it.
    - **It gets the disk's key from the boot stub,** which makes it from a passphrase that a person types
      (ADR 0097). Our loader asks for none and hands over no key.

@@ -13,8 +13,6 @@ it can wait ([how](docs/building.md#aspis)), and a replay of the fuzz target `en
 manifest's, the lint, and four boots in QEMU.
 
 ## Open decisions
-- **Which disk, the SD card or one on USB?** The SD card: one controller to drive, where USB needs four
-  drivers. It turns on whether the human has a card that may be erased.
 - **How does the storage server get its key on a Pi?** On UEFI the boot stub asks a person for a
   passphrase at each start; our loader asks nothing. No recommendation yet: read ADR 0097 and
   `boot/stub/src/disk.rs` first. It decides what the loader has to learn, and so how large the step is.
@@ -25,14 +23,14 @@ manifest's, the lint, and four boots in QEMU.
    work" on, and `boot/rpi4/`.
 2. Report what you read, what you skipped and why, and what you take the task to be; wait for the
    human's go-ahead.
-3. [ROADMAP step 1](ROADMAP.md#steps), a disk. For it read, in `aspis/`: `programs/rng200/` and
+3. [ROADMAP step 1](ROADMAP.md#steps), a driver for the SD card. For it read, in `aspis/`: `programs/rng200/` and
    `crates/driver/src/rng200.rs`, a driver of the Pi's; `programs/virtio-blk/`,
    `crates/driver/src/blk.rs` and `interfaces/aspis/block/v1.idl`, a disk's driver and what it answers;
    `crates/storage/src/start.rs`, what the storage server wants of the disk;
    `tools/boot-manifest/src/entries/storage.rs` and `devices.rs`; `boot/stub/src/disk.rs`; and ADRs 0077
    and 0097.
-4. Bring the human a short design before any code, with the two decisions above. They are learning
-   ASPIS: say what each part is for. Then probe the controller with a small program like `hello` before
+4. Bring the human a short design before any code, with the decision above. They are learning ASPIS:
+   say what each part is for. Then probe the controller with a small program like `hello` before
    writing the driver: it settled in one run how the generator had to be started.
 
 The bench: the PiUART in the Mac's port 1, the Pi 400 in port 2, unless the Mac is charging there. The
