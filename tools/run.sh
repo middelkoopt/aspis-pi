@@ -1,8 +1,9 @@
 #!/bin/sh
 # Loads a boot folder and listens: tools/run.sh <folder> <pattern> [seconds, 60 if not given]
 # Succeeds once the console shows the pattern (grep -E); either way prints what the program and
-# Trusted Firmware-A said, without the bootloader's own log. Types r first, which resets a board that
-# runs bench; one that is waiting on USB needs nothing, and any other needs a replug or its watchdog.
+# Trusted Firmware-A said, without the bootloader's own log. Types reboot first, which resets a board that
+# runs a test build of ASPIS, or bench, which takes the r alone; one that is waiting on USB needs nothing,
+# and any other needs a replug or its watchdog.
 set -eu
 cd "$(dirname "$0")/.."
 log=build/pi400.log
@@ -12,7 +13,7 @@ tools/load.sh "$1" &
 load=$!
 trap 'kill $load 2>/dev/null || true' EXIT
 sleep 1
-tmux send-keys -t pi400 r
+tmux send-keys -t pi400 reboot Enter
 heard=1 n=0
 while [ $n -lt "${3:-60}" ]; do
 	# From this load's BL31 on, so that what ran before doesn't count.

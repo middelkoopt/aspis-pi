@@ -3,7 +3,7 @@
 What a loader must know, read from ASPIS's source at `5779efe`, and the loader we have. Paths are in
 `aspis/`, our clone; ADRs are its decision records, `docs/decisions/`.
 
-> Last verified: 2026-12-28
+> Last verified: 2026-12-28; the test build 2026-12-29
 
 ## What it is
 
@@ -55,6 +55,8 @@ board.
 - **It turns the MMU and the caches on before it reads the image,** with tables of its own that map RAM
   and the devices it uses; it hashes 73 MB in 0.35 s. Until then unaligned accesses and atomics
   fault. `handoff.rs` turns them off again. An exception at EL2 is printed.
+- **The kernel's arguments are fixed when it is built,** from `ASPIS_COMMAND_LINE`, and none without it. So the
+  signature of `boot.img` covers them. It prints them if there are any.
 
 ### The passphrase
 
@@ -103,13 +105,36 @@ time and networking all wait for the gate.
 
 **The watchdog hides what comes after 15 s,** when it resets the board; the gate can be seen with it, and
 with the slot empty (`tools/run.sh build/aspis 'gate is open'`). The loader turns it off when it asks for a
-passphrase, since a person may take longer (ADR 0097, rule 1). So with the card in, or to see the rest without
-it, replug the Pi 400 afterwards. A boot folder without the watchdog:
+passphrase, since a person may take longer (ADR 0097, rule 1). So with the card in, the production build needs a
+replug afterwards. [The test build](#the-test-build) has no watchdog and needs none.
+
+### The test build
+
+ASPIS's test builds have a boot monitor in the root server (ADR 0073, rule 11), which takes commands from the serial
+line. A production build has none, so that nobody with a cable can stop its programs. This one is for all work on the
+board that doesn't have to be on the production build:
 
 ```bash
-INITFS=aspis/build/production/rpi4/initfs.img tools/bootimg.sh build/loader.bin build/aspis-long
-tools/run.sh build/aspis-long 'boot complete' 120
+tools/aspis.sh test
+tools/run.sh build/aspis-test 'boot complete' 120    # and type the passphrase at its prompt
 ```
+
+| Typed, with Enter | What it does |
+| --- | --- |
+| `help` | lists all commands (`crates/boot/src/command.rs`) |
+| `entries` | shows each program's state |
+| `restart <entry>` | ends a program and starts it again |
+| `reboot` | shuts down in order, and resets the board, which then waits on USB |
+
+- **`reboot` closes the store:** storage finishes its volume, the memory with keys is cleared, and the next boot
+  mounts the same generation, with nothing to replay. From the command to the next prompt is 29 s, load included.
+- **`poweroff` leaves the board to a replug,** and so does a kernel that panics or hangs.
+- **It has the Pi's own table of programs,** with `emmc2`. Its storage also gives the store a test's authority; the
+  production build mounts that store as before.
+- **It needs two kernel arguments,** which `tools/aspis.sh` gives the loader: without `test.boot` the kernel runs its
+  own tests and no root server; without `test.on-panic=halt` a panic ends in a call for QEMU, which isn't there.
+- **The monitor looks for keys every 50 ms,** and drops a line that came faster than the serial port holds. *Not
+  tried:* a line of more than 16 characters sent at once from a script.
 
 ## Storage
 

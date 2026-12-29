@@ -34,13 +34,15 @@ tools/load.sh build/bench      # then type r on the console, or replug the Pi 40
 Or in one step, with a deadline: `tools/run.sh build/bench 'bench 2:'` resets, loads, waits for the
 text and prints what was said. It needs the console running.
 
-**Three things bring the board back to waiting on USB:**
+**Four things bring the board back to waiting on USB:**
 
 - **`r` typed at `bench`,** which calls Trusted Firmware-A's `SYSTEM_RESET`: about 10 s from the key to
   the new program.
+- **`reboot` and Enter at [ASPIS's test build](aspis.md#the-test-build),** which shuts down in order, in 1.3 s,
+  and ends in the same call. `tools/run.sh` types this, and `bench` takes the `r` of it.
 - **The watchdog.** With `kernel_watchdog_timeout=15` in `config.txt` the firmware starts it, and the
-  board resets 15 s after the program starts, whatever it does by then. ASPIS's boot folder has it, as
-  its kernel listens for no key, but ASPIS's loader
+  board resets 15 s after the program starts, whatever it does by then. The boot folder of ASPIS's production
+  build has it, as that listens for no key, but ASPIS's loader
   [turns it off](aspis.md#how-far-aspis-gets-on-a-pi-400) when it asks for a passphrase. For `bench`:
   `bench/build.sh kernel_watchdog_timeout=15`.
 - **A replug,** for all else, by hand: the hub can't cut the Pi 400's power. `uhubctl` says that its port is off,

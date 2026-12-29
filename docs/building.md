@@ -14,6 +14,7 @@ which git ignores.
 | A boot folder of any program | [`tools/bootimg.sh`](../tools/bootimg.sh) | the program, TF-A and the Pi firmware in one `boot.img` |
 | The Pi 400's bootloader, with our settings | [`tools/eeprom.sh`](../tools/eeprom.sh) | `build/eeprom/`, a boot folder that flashes it ([how](rig.md#signed-boot)) |
 | ASPIS and its loader | [`tools/aspis.sh`](../tools/aspis.sh) | `build/aspis/`, a boot folder |
+| The same as a [test build](aspis.md#the-test-build), with commands on the console | `tools/aspis.sh test` | `build/aspis-test/`, a boot folder |
 
 **Every `boot.img` is signed** with `.secrets/dev.pem`, which git ignores and `tools/eeprom.sh` makes if there is
 none. A new key has to be flashed before the board takes what it signs. It is for development: its hash never
@@ -39,7 +40,8 @@ It installs the Rust its `rust-toolchain.toml` pins, and takes a few minutes the
 In `aspis/build/production/`: `kernel.elf` (11 MB, 1.6 MB without debug information), `initfs.img`
 (73 MB, 8.3 MB without) and `aspis.efi`.
 
-With `--rpi4` it makes the Pi's `initfs.img` too, in `rpi4/` there.
+With `--rpi4` it makes the Pi's `initfs.img` too, in `rpi4/` there. With `--test-build` all of it goes in
+`aspis/build/test/`.
 
 **What a change touched:** [`tools/check.sh`](../tools/check.sh)` aspis-storage aspis-driver` tests and
 lints those packages, and prints what failed and a total. `LINT="aspis-emmc2"` before it lints programs for
