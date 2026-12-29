@@ -12,8 +12,8 @@ A Pi 400 powered, loaded and listened to from one Mac.
 - **Watch:** [`tools/console.sh`](../tools/console.sh) (leave with Ctrl-b, d); logged to
   `build/pi400.log`. What is typed there reaches the Pi 400; from a script,
   `tmux send-keys -t pi400 r`.
-- **Which port:** any. The PiUART's name changes with it (`/dev/cu.usbserial-1140` on the hub), and
-  `console.sh` takes the first there is. One that runs keeps its name: after a move,
+- **Which port:** any. The PiUART's name changes with it (such as `/dev/cu.usbserial-1130`), and `console.sh`
+  takes the first there is. One that runs keeps its name: after a move,
   `tmux kill-session -t pi400` and start it again.
 - **Which first:** the PiUART, so that the Pi 400's first line is heard. Nothing is harmed the other
   way round.

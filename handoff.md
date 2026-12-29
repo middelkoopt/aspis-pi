@@ -9,9 +9,9 @@ starts anything is tried too. No OTP is written, and this board probably never g
 ASPIS itself is as it was: it keeps an encrypted volume on the SD card ([the passphrase](docs/aspis.md#the-passphrase)).
 That work is on `rpi4-boot` in `aspis/`, not pushed.
 
-**Owed, at the end of a day:** ASPIS's whole suite on that branch, about which the human decided that
-it can wait ([how](docs/building.md#aspis)), and a replay of the fuzz target `entropy-core`
-(`cargo xtask fuzz`). Run so far: the changed crates' tests, `cargo xtask lint`, and the QEMU boot `store` on
+**Owed, and started only when the human says so:** ASPIS's whole suite on that branch, with a replay of the fuzz
+target `entropy-core`: [`tools/suite.sh`](tools/suite.sh), which runs unattended for hours. `cargo-fuzz` isn't
+installed yet, so first `cargo xtask fuzz install` in `aspis/`. None of it needs the Pi. Run so far: the changed crates' tests, `cargo xtask lint`, and the QEMU boot `store` on
 the latest commit; `devices-a72-v2`, `disk-first` and `disk-restart` before the loader's prompt.
 
 ## Open decisions

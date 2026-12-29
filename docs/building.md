@@ -56,7 +56,8 @@ cargo clippy --locked --release -p aspis-rpi4 --features loader --bins --target 
 
 `cargo xtask build` fails if a `Cargo.toml` changes while it runs.
 
-**ASPIS's whole suite,** once before a pull request:
+**ASPIS's whole suite,** once before a pull request: [`tools/suite.sh`](../tools/suite.sh) runs all of it in turn,
+unattended, and `build/suite/results.txt` says how each part went. By hand:
 
 - **What runs on the Mac:** `cargo xtask test --host --shard 1/4`, to `4/4`, then `cargo xtask lint`.
   Shards 1 and 2 take about 20 minutes each. One at a time: two together put a load of 80 on 8 cores,
