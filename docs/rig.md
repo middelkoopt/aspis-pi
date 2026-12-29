@@ -2,13 +2,14 @@
 
 A Pi 400 powered, loaded and listened to from one Mac.
 
-> Last verified: 2026-12-28
+> Last verified: 2026-12-29
 
 - **A powered USB-C hub** on the Mac charges it, and has the Pi 400 and the serial adapter on it. Loads take
   as long as without it. The Mac's own two ports do too, but then nothing charges it.
 - **Power and boot files:** the Pi 400's USB-C port to the hub.
 - **Serial:** an Adafruit PiUART on header pins 1-10, pin 1 to pin 1, **its switch off** (on, it
-  joins the Mac's 5 V to the Pi's). Fitted upside down it gives silence.
+  joins the Mac's 5 V to the Pi's). Upside down, or one row of pins over, it gives silence both ways, though
+  the Mac sees it and its light blinks at what is typed.
 - **Watch:** [`tools/console.sh`](../tools/console.sh) (leave with Ctrl-b, d); logged to
   `build/pi400.log`. What is typed there reaches the Pi 400; from a script,
   `tmux send-keys -t pi400 r`.
@@ -42,7 +43,8 @@ text and prints what was said. It needs the console running.
   its kernel listens for no key, but ASPIS's loader
   [turns it off](aspis.md#how-far-aspis-gets-on-a-pi-400) when it asks for a passphrase. For `bench`:
   `bench/build.sh kernel_watchdog_timeout=15`.
-- **A replug,** for all else.
+- **A replug,** for all else, by hand: the hub can't cut the Pi 400's power. `uhubctl` says that its port is off,
+  and the Pi 400 runs on.
 
 **What the boot consists of:**
 

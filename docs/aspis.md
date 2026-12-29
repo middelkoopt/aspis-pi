@@ -43,7 +43,8 @@ board.
 - **It shares the UEFI stub's `elf.rs`, `root.rs` and `handoff.rs`,** where they are. So the line about the
   root server begins with "aspis stub".
 - **When it can't go on,** it says why, turns the watchdog off, and waits for Enter. Then it resets the
-  board.
+  board. After a crash of its own, a panic or an exception, it first clears what may hold a key: the heap, the
+  key pages, the stack and the registers. That takes 0.2 s.
 - **Its device tree, memory map and page tables are tested on the Mac,** the first two with the crates
   the kernel reads them with (`tests/handover.rs`).
 - **The memory map leaves no gap below the device registers:** the kernel gives any address the map
