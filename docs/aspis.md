@@ -153,8 +153,34 @@ From its device tree, translated to physical addresses, and Trusted Firmware-A's
 | GIC-400 distributor | `0xff841000`, `0x1000` | |
 | GIC-400 CPU interface | `0xff842000`, `0x2000` | then `0xff844000` and `0xff846000`, `0x2000` each |
 | Random number generator (RNG200) | `0xfe104000`, `0x28` | alone in its page; VideoCore interrupt 61, unused; 90 kB/s |
+| SD card controller (EMMC2) | `0xfe340000`, `0x100` | alone in its page; SPI 126, level high, shared with the Wi-Fi's controller; [more](#the-sd-cards-controller) |
 | Timer | | PPIs 13, 14, 11, 10, level low; 54 MHz |
 | RAM | `0`-`0x3b300000`, `0x40000000`-`0xfc000000` | as the firmware fills in the tree's `memory` node, which is empty in the file; the VideoCore has the 77 MiB between |
 
 The board's name, `raspberrypi,400`, isn't in the kernel's table of timings, which has only the Pi
 4 B; an unlisted board gets the same unmeasured values.
+
+### The SD card's controller
+
+An SD Host Controller 3.0, as the SD Association specifies it (Part A2). Read with
+[`hello/sd.c`](../hello/sd.c) on 2026-12-28, with a card of 128 GB. Nothing has been written to a card.
+
+- **"Card inserted" is always set,** with an empty slot too: the controller says that its slot is for a
+  soldered chip (Capabilities, bits 31-30), and Raspberry Pi's device tree has `broken-cd`. A card is
+  there if it answers. With none, `ACMD41` gets no answer, at once.
+- **Its clock is 100 MHz,** as it says itself. The bootloader's log says 200, and the time that long reads
+  take rules that out.
+- **It takes 32-bit accesses alone, and may lose one of two quick writes to a register,** by Raspberry
+  Pi's Linux (`sdhci-iproc.c`). `sd.c` waits four card clocks after each write. Linux also keeps the card's
+  clock at 200 kHz or more: a slower one can hang the controller when there is no card. *Not tried.*
+- **Its interrupt arrives** as 158 (SPI 126). Trusted Firmware-A leaves the distributor off for all but its
+  own interrupts, and nothing is even pending until the kernel turns it on.
+- **The card stays at 3.3 V,** so 50 MHz is the most. The switches of its power and of 1.8 V are on the
+  VideoCore's GPIO expander, which only its firmware reaches.
+- **The kernel offers no DMA here:** it knows a device by its place on PCIe (ADR 0075, rule 3). So the
+  processor copies, 32 bits at a time:
+
+| Card clock | 256 KiB at once | 4 KiB at once | Of it copying |
+| --- | --- | --- | --- |
+| 25 MHz | 12.1 MB/s | 7.8 MB/s | 134 us for 4 KiB |
+| 50 MHz | 23.9 MB/s | 11.9 MB/s | the same |

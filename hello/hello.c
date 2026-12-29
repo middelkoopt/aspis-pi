@@ -1,21 +1,21 @@
 // The smallest sign of life on a Pi 4 or 400: prints a line a second on the serial port
 // (GPIO 14/15, PL011, 115200) and blinks GPIO 42 (a Pi 400's power light, a Pi 4's green one).
 // Runs under Trusted Firmware-A, and tries what ASPIS needs of it: prints the device tree's psci
-// node, starts a second core, and resets the board when r is typed. The MMU is off throughout, so
-// the two cores see each other's writes without cache maintenance.
-#include <stdint.h>
+// node, starts a second core, and resets the board when r is typed. Looks at the SD card when s is
+// (sd.c). The MMU is off throughout, so the two cores see each other's writes without cache
+// maintenance.
+#include "hello.h"
 
-#define REG(a) (*(volatile uint32_t *)(uintptr_t)(a))
 #define GPIO 0xfe200000u
 #define UART 0xfe201000u
 
-static void put(char c) {
+void put(char c) {
 	while (REG(UART + 0x18) & (1 << 5)) // FR.TXFF
 		;
 	REG(UART) = (uint32_t)c;
 }
 
-static void puts_(const char *s) {
+void puts_(const char *s) {
 	for (; *s; s++) {
 		if (*s == '\n')
 			put('\r');
@@ -23,7 +23,7 @@ static void puts_(const char *s) {
 	}
 }
 
-static void hex(uint64_t v) {
+void hex(uint64_t v) {
 	for (int i = 60; i >= 0; i -= 4)
 		if (v >> i || i == 0)
 			put("0123456789abcdef"[(v >> i) & 15]);
@@ -51,7 +51,9 @@ static void drain(void) {
 		;
 }
 
-// Waits, and serves what is typed: r resets, anything else is echoed.
+static int sd_wanted;
+
+// Waits, and serves what is typed: r resets, s asks for a look at the SD card, all is echoed.
 static void wait_ms(uint64_t ms) {
 	uint64_t f, t, now;
 	__asm__ volatile("mrs %0, cntfrq_el0; isb; mrs %1, cntpct_el0" : "=r"(f), "=r"(t));
@@ -66,6 +68,7 @@ static void wait_ms(uint64_t ms) {
 				psci(0x84000009, 0, 0, 0);
 				puts_("SYSTEM_RESET came back");
 			}
+			sd_wanted |= c == 's';
 			puts_("\n");
 		}
 		__asm__ volatile("isb; mrs %0, cntpct_el0" : "=r"(now));
@@ -199,7 +202,7 @@ void hello(uint64_t dtb) {
 	REG(UART + 0x28) = 3;
 	REG(UART + 0x2c) = 3 << 5 | 1 << 4;         // LCRH: 8n1, FIFOs
 	REG(UART + 0x30) = 1 << 9 | 1 << 8 | 1;     // CR: receive, transmit, on
-	puts_("aspis-pi hello: type r to reset\n");
+	puts_("aspis-pi hello: type r to reset, s to look at the SD card\n");
 	show_node(dtb, "psci");
 	start_second();
 	for (uint64_t n = 0;; n++) {
@@ -214,5 +217,9 @@ void hello(uint64_t dtb) {
 		puts_("\n");
 		REG(GPIO + (n & 1 ? 0x20 : 0x2c)) = 1 << 10; // GPSET1, GPCLR1
 		wait_ms(1000);
+		if (sd_wanted) {
+			sd_wanted = 0;
+			sd_probe();
+		}
 	}
 }
