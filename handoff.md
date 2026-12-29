@@ -8,8 +8,8 @@ Both the production and the test build boot so on the board, to "boot complete",
 `reboot`. ASPIS's part is `ab2ab613` on `rpi4-boot` in `aspis/`. Its check in ASPIS's CI (`tools/ci/reproducible.sh`) hasn't run
 with the Pi's files yet.
 
-**The review against ASPIS's bar is done** ([step 1](ROADMAP.md#steps)). Its last part is the fuzz target
-`sdcard-answers` (`2a3cede9`): an SD card that lies, 880,000 runs in 1.03 CPU-hours, no finding. It is ASPIS's 89th
+**The review of the loader against ASPIS's bar is done.** Its last part is the fuzz target
+[`sdcard-answers`](docs/building.md#fuzzing-one-target) (`2a3cede9`): an SD card that lies, 880,000 runs in 1.03 CPU-hours, no finding. It is ASPIS's 89th
 target, so its nightly CI gets a twelfth shard, which hasn't run yet. Before it, `40686139` gives a card's start or
 request one deadline for all its waits; the board boots with it, card and storage included.
 
@@ -36,8 +36,9 @@ None.
 2. Report what you read, what you skipped and why, and what you take the task to be; wait for the human's go-ahead.
    They are learning ASPIS and the Pi's boot: say what each part is for.
 3. **ASPIS's whole suite,** on the last commit of `rpi4-boot`, some night when the human says so: [`tools/suite.sh`](tools/suite.sh), just
-   under two hours, without the Pi, and with no edits in `aspis/` meanwhile. It stops below 8 GB free, and took 22 GB
-   last time: 13 were free on 2026-12-29, so make room first.
+   under two hours, without the Pi, and with no edits in `aspis/` meanwhile. It stops below 8 GB free. `aspis/target`
+   and `aspis/build/fuzz/target-host` were deleted for it on 2026-12-29, which left 65 GB: it builds them again (51 GB
+   as they were), so it takes longer.
 4. **The next step** of the [roadmap](ROADMAP.md#steps), which the human chooses.
 
 The bench: the PiUART and the Pi 400 on the USB hub; the Mac's charger is in its other port. **The Pi 400 runs the

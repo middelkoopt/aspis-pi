@@ -72,15 +72,13 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **Review against ASPIS's bar:** fuzz targets for what the loader parses, its `unsafe` code, the
-   digest check, signing, and what is trusted without being checked (the Pi's firmware, TF-A).
-2. **A console without the PiUART,** one cable fewer: a driver of the USB-C port's controller
+1. **A console without the PiUART,** one cable fewer: a driver of the USB-C port's controller
    (DWC2) as a USB device with a serial endpoint. It speaks only once ASPIS's drivers run. The bootloader,
    TF-A, the loader with its passphrase, and the kernel have the PL011 alone, so the PiUART stays for early
    failures. *Untested,* and whether it works without DMA is to be looked up.
-3. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
+2. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
    something that keeps ASPIS writing first, which nothing in the Pi's image does.
-4. **Later:** screen, network, USB storage from the Zero, a TPM. And a service that asks the firmware for
+3. **Later:** screen, network, USB storage from the Zero, a TPM. And a service that asks the firmware for
    speed when there is work ([why](docs/aspis.md#its-clocks-drop-after-a-minute)); ASPIS has power
    management open as D164. Until then the Pi runs slowly, which spares the Mac's battery.
 

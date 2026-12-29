@@ -83,6 +83,24 @@ shard stops at the first test file that fails, and leaves out the rest: run it a
 - **What boots in QEMU:** [`tools/qemu.sh`](../tools/qemu.sh)` test --qemu --shard 1/3`, to `3/3`, 17 to 25
   minutes each; or [single rows](#one-boot-in-qemu). ASPIS's CI runs them on every pull request.
 
+### Fuzzing one target
+
+A fuzzer runs one piece of code on inputs that it keeps changing towards what they haven't reached yet; any broken
+check is a finding. ASPIS's `fuzz/README.md` is the runbook. Ours is `sdcard-answers`, an SD card that lies. In
+`aspis/`, with the same `PATH`:
+
+```bash
+cargo xtask fuzz build sdcard-answers
+cargo xtask fuzz run sdcard-answers --time 1850 --seed 1    # and another with --seed 2, a minute later
+cargo xtask fuzz report sdcard-answers                      # ASPIS asks for one CPU-hour
+```
+
+- **The hour counts for one binary.** A change to the target or to the crate starts it anew, so fuzz last.
+- **Two runs mustn't end at the same moment:** they write their records into one line, and the report counts neither.
+- **`cargo xtask fuzz coverage` needs far more than 22 GB,** even for one target, as it builds all of them. A small
+  program over the target's entry function, built with `RUSTFLAGS=-Cinstrument-coverage` and read with the
+  toolchain's `llvm-cov`, gives the same for one crate in seconds.
+
 ### One boot in QEMU
 
 ```bash
