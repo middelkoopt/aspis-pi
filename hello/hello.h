@@ -9,3 +9,5 @@ void hex(uint64_t v);
 
 // Looks at the SD card. It only reads.
 void sd_probe(void);
+// Makes it a blank card: writes zeros over its first 64 MiB and its last one.
+void sd_erase(void);

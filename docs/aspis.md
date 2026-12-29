@@ -61,12 +61,14 @@ first line:
 | --- | --- |
 | 0.1 | "4 of 4 cores online" |
 | 0.2 | the root server starts |
-| 0.7-1.4 | `entropy-service`, `memory-server` and `device-manager` run; "1 devices, and no PCIe host bridge" |
-| 1.6 | `rng200` runs, the driver of the Pi's random number generator |
+| 0.7-1.4 | `entropy-service`, `memory-server` and `device-manager` run; "2 devices, and no PCIe host bridge" |
+| 1.6-1.8 | `rng200` runs, the driver of the Pi's random number generator, and `emmc2`, the SD card's |
 | 2.5 | **the entropy gate opens** |
 | 32 | `bootfb` runs, without a screen, after waiting for QEMU's PCIe and random number drivers |
-| 52 | **storage isn't started: it needs `virtio-blk`,** a disk's driver; `names` and `time` run |
-| 72 | the IP server and the two that need it aren't started, for want of `virtio-net`; "boot complete: 6 entries" |
+| 32 | **storage reads the card,** finds no partition for a store on a blank one, and ends; `names` and `time` run |
+| 53 | the IP server and the two that need it aren't started, for want of `virtio-net`; "boot complete: 6 entries" |
+
+[`tools/boot.sh`](../tools/boot.sh) shows the last boot so, on one screen.
 
 **The gate** opens once `entropy-service` has 384 bits of randomness from a source it trusts (ADR
 0076). A Cortex-A72 has no instruction for it, so on a Pi the one source is `rng200`. Storage, names,
@@ -77,14 +79,31 @@ time and networking all wait for the gate.
 replug the Pi 400 afterwards:
 
 ```bash
-INITFS=aspis/build/production/initfs.img tools/bootimg.sh build/loader.bin build/aspis-long
+INITFS=aspis/build/production/rpi4/initfs.img tools/bootimg.sh build/loader.bin build/aspis-long
 tools/run.sh build/aspis-long 'boot complete' 120
 ```
 
+## Storage
+
+- **All that runs is in RAM.** The initial image has every program, and comes with the boot files. The disk
+  is for what a node keeps: objects, which programs map into memory, and whose pages the storage server
+  reads when they are touched. A change is durable once its program commits it (ADR 0077).
+- **A volume is always encrypted,** under a passphrase that a person types at each start (ADR 0097). It is a
+  partition of 16 GiB at the most (`crates/storage/src/volume.rs`). Our loader asks for no passphrase, so
+  there is no volume on the Pi.
+- **The Pi has an initial image of its own,** `cargo xtask build --rpi4`: ASPIS's, but that storage uses
+  `emmc2`. A manifest's entry names the one driver whose disk it uses, and ASPIS's own names `virtio-blk`.
+- **The loader asks the slot for a card,** and puts the controller into the device tree only if one answers.
+  The disk's driver is critical: one that found no card would have the node start again and again.
+- **Another card in the slot isn't written.** The driver ends if the card's identity changes, and storage
+  uses no disk with another serial number than it had at first.
+
+*Not tried on the board: an empty slot, a card that is taken out, and a write by ASPIS.*
+
 ## A driver for the Pi
 
-`rng200` is the one there is. What makes a driver, by its example; all of it is in the initial image but
-the first:
+There are two, `rng200` and `emmc2`. What makes a driver, by the first one's example; all of it is in the
+initial image but the first:
 
 | Part | Where | What it says |
 | --- | --- | --- |
@@ -98,7 +117,10 @@ the first:
 - **A driver is a program without privileges.** The device manager asks for it, and the root server
   starts it with its registers and the servers that its entry names, and nothing else.
 - **A device that uses DMA could reach all memory:** a Pi 4 probably has no IOMMU to stop it (ADR 0007,
-  Consequences). `rng200` uses none.
+  Consequences). Neither of ours uses any: the processor copies.
+- **The card's logic is a crate of its own,** `crates/sdcard`, which the loader uses too.
+  `crates/driver/src/sd.rs` makes the card a disk, and `blk.rs` and `block.rs` there are what every disk's
+  driver shares: who has the disk, which writes are in doubt, and the server.
 - **The generator has no public description.** Raspberry Pi's manual has its interrupt alone.
   `crates/driver/src/rng200.rs` says what is known and from whom; the nearest to the maker's word is the
   part for this chip in
@@ -163,7 +185,7 @@ The board's name, `raspberrypi,400`, isn't in the kernel's table of timings, whi
 ### The SD card's controller
 
 An SD Host Controller 3.0, as the SD Association specifies it (Part A2). Read with
-[`hello/sd.c`](../hello/sd.c) on 2026-12-28, with a card of 128 GB. Nothing has been written to a card.
+[`hello/sd.c`](../hello/sd.c) on 2026-12-28, with a card of 128 GB.
 
 - **"Card inserted" is always set,** with an empty slot too: the controller says that its slot is for a
   soldered chip (Capabilities, bits 31-30), and Raspberry Pi's device tree has `broken-cd`. A card is
@@ -180,7 +202,20 @@ An SD Host Controller 3.0, as the SD Association specifies it (Part A2). Read wi
 - **The kernel offers no DMA here:** it knows a device by its place on PCIe (ADR 0075, rule 3). So the
   processor copies, 32 bits at a time:
 
-| Card clock | 256 KiB at once | 4 KiB at once | Of it copying |
+| At a card clock of 50 MHz | 256 KiB at once | 4 KiB at once | Of it copying |
 | --- | --- | --- | --- |
-| 25 MHz | 12.1 MB/s | 7.8 MB/s | 134 us for 4 KiB |
-| 50 MHz | 23.9 MB/s | 11.9 MB/s | the same |
+| Reads, in the first minute | 23.9 MB/s | 12 MB/s | 134 us for 4 KiB |
+| Reads, [after it](#its-clocks-drop-after-a-minute) | 11.7 MB/s | 7.9 MB/s | 322 us |
+| Writes, after it | 17 MB/s | 1.5 MB/s | not measured |
+
+- **A small write is slow:** 2.8 ms for 4 KiB, 6.4 ms at worst, until the card says that it has finished
+  (`CMD13`). That is this card's doing, not the copying's.
+
+### Its clocks drop after a minute
+
+The firmware runs the chip at full speed for 60 s from the start (`initial_turbo`), then at its least until
+somebody asks it for more, which Linux does and ASPIS doesn't. On a Pi 400 that is 1800 to 600 MHz for the
+cores and 500 to 200 for the rest of the chip, by
+[Raspberry Pi's documentation](https://www.raspberrypi.com/documentation/computers/config_txt.html#overclocking-options).
+Seen on 2026-12-28: one program in one boot reads the card's registers 2.4 times slower at 64 s than at
+29 s. So measure after the first minute, or say when.

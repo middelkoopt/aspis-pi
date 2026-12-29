@@ -33,14 +33,20 @@ It installs the Rust its `rust-toolchain.toml` pins, and takes a few minutes the
 In `aspis/build/production/`: `kernel.elf` (11 MB, 1.6 MB without debug information), `initfs.img`
 (73 MB, 8.3 MB without) and `aspis.efi`.
 
-**The loader's own checks,** in `aspis/`, with the same `PATH` and `CARGO_TARGET_DIR=$PWD/target/rpi4`:
+With `--rpi4` it makes the Pi's `initfs.img` too, in `rpi4/` there.
+
+**What a change touched:** [`tools/check.sh`](../tools/check.sh)` aspis-storage aspis-driver` tests and
+lints those packages, and prints what failed and a total. `LINT="aspis-emmc2"` before it lints programs for
+the board. It leaves out the loader itself, in `aspis/`, with the same `PATH`:
 
 ```bash
-cargo test --locked -p aspis-rpi4
-cargo fmt -p aspis-rpi4 -- --check
-cargo clippy --locked -p aspis-rpi4 --tests -- -D warnings
 cargo clippy --locked --release -p aspis-rpi4 --features loader --bins --target aarch64-unknown-none -- -D warnings
 ```
+
+- **Run cargo inside `aspis/`,** or `rustup` doesn't see the pinned version and installs the newest.
+- **Never build a copy of the tree into `aspis/target/`.** The generator of the interfaces keeps the path of
+  the tree that it was built in. Once that is gone, `aspis_interfaces` lacks modules: `cargo clean -p
+  aspis-interfaces`, with the same `CARGO_TARGET_DIR`, helps.
 
 `cargo xtask build` fails if a `Cargo.toml` changes while it runs.
 

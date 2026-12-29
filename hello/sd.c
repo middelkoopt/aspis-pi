@@ -1,7 +1,7 @@
 // Looks at the SD card and its controller, EMMC2 of the BCM2711: what the controller says of itself,
 // which card there is, what is on it, and how fast the processor can read it by copying each word
-// itself, as ASPIS's driver is to (no DMA). It never writes to the card: command() refuses every
-// command that isn't on its list.
+// itself, as ASPIS's driver is to (no DMA). That only reads: command() refuses every command that isn't
+// on its list. sd_erase() alone may write, and nothing but zeros, over the two ends of the card.
 //
 // The controller is an "SD Host Controller" 3.0 (SD Association, Part A2), the card is started as the
 // Physical Layer Specification says (Part 1, 4.2.3). What is this chip's own, from Raspberry Pi's
@@ -25,6 +25,7 @@
 // STATUS
 #define COMMAND_DONE 1u
 #define TRANSFER_DONE 2u
+#define WRITE_READY (1u << 4)
 #define READ_READY (1u << 5)
 #define FAILED 0xffff8000u
 #define NO_ANSWER (1u << 16)
@@ -35,11 +36,18 @@
 #define R1B 0x1bu
 #define R2 0x09u
 #define R3 0x02u
-#define READS 0x20u
+#define DATA_TOO 0x20u
 
-// Transfer modes: from the card; and many blocks, counted, with a stop command by the controller.
+// Transfer modes: from the card; and many blocks, counted, with a stop command by the controller. The
+// last is the same to the card.
 #define ONE 0x10u
 #define MANY 0x36u
+#define MANY_OUT 0x26u
+
+// What sd_erase() writes over, in sectors: the first 64 MiB, and the last one, where a second partition
+// table may be.
+#define FRONT 131072u
+#define BACK 2048u
 
 // The interrupt controller: whether it looks at devices at all, which Trusted Firmware-A leaves off for
 // all but its own interrupts, and which are pending, 32 a word. The device tree says that the card
@@ -51,6 +59,8 @@
 static uint64_t per_ms; // of the counter
 static uint64_t gap;    // after a write, in counts: four card clocks
 static uint32_t rca;    // the card's address, in the upper half
+static uint32_t card;   // how many sectors it has, or 0
+static int erasing;     // whether zeros may be written
 static uint32_t failure; // STATUS of the last command that failed
 static int watch_interrupt;
 static uint32_t pending[GIC_WORDS]; // at the end of the command that is watched
@@ -131,15 +141,15 @@ static void recover(void) {
 	set(STATUS, ~0u);
 }
 
-// Only these: nothing here can change what the card holds. 6 is two commands: after 55 it sets the bus
+// Only these, but for writing many blocks while erasing: nothing else can change what the card holds. 6 is two commands: after 55 it sets the bus
 // width, and by itself the speed, both until the card loses power.
 static int harmless(uint32_t index) {
 	return index == 0 || index == 2 || index == 3 || index == 6 || index == 7 || index == 8 ||
 		index == 9 || index == 13 || index == 17 || index == 18 || index == 41 || index == 51 ||
-		index == 55;
+		index == 55 || (index == 25 && erasing);
 }
 
-// Sends a command, and waits for its answer. For one that reads, `count` blocks of `size` octets.
+// Sends a command, and waits for its answer. For one with data, `count` blocks of `size` octets.
 static int command(uint32_t index, uint32_t argument, uint32_t kind, uint32_t mode, uint32_t count,
 	uint32_t size) {
 	if (!harmless(index)) {
@@ -153,7 +163,7 @@ static int command(uint32_t index, uint32_t argument, uint32_t kind, uint32_t mo
 		return 0;
 	}
 	set(STATUS, ~0u);
-	if (kind & READS)
+	if (kind & DATA_TOO)
 		set(BLOCKS, count << 16 | size);
 	set(ARGUMENT, argument);
 	set(COMMAND, index << 24 | kind << 16 | mode);
@@ -204,8 +214,8 @@ static int take(uint32_t count, uint32_t size, uint64_t *copying, uint64_t *sum)
 }
 
 static int sectors(uint32_t first, uint32_t count, uint64_t *copying, uint64_t *sum) {
-	if (count == 1 ? !command(17, first, R1 | READS, ONE, 1, 512)
-		       : !command(18, first, R1 | READS, MANY, count, 512))
+	if (count == 1 ? !command(17, first, R1 | DATA_TOO, ONE, 1, 512)
+		       : !command(18, first, R1 | DATA_TOO, MANY, count, 512))
 		return 0;
 	return take(count, 512, copying, sum);
 }
@@ -314,13 +324,13 @@ static int speeds(uint32_t first) {
 static int fast(uint32_t base) {
 	uint64_t copying = 0, sum = 0;
 	// Function 1 of group 1 is the high speed: first the question, then the switch.
-	if (!command(6, 0x00fffff1, R1 | READS, ONE, 1, 64) || !take(1, 64, &copying, &sum))
+	if (!command(6, 0x00fffff1, R1 | DATA_TOO, ONE, 1, 64) || !take(1, 64, &copying, &sum))
 		return wrong("the question for high speed");
 	if (!(octet(13) & 2)) {
 		puts_("  the card has no high speed\n");
 		return 1;
 	}
-	if (!command(6, 0x80fffff1, R1 | READS, ONE, 1, 64) || !take(1, 64, &copying, &sum))
+	if (!command(6, 0x80fffff1, R1 | DATA_TOO, ONE, 1, 64) || !take(1, 64, &copying, &sum))
 		return wrong("the switch to high speed");
 	if ((octet(16) & 15) != 1) {
 		puts_("  the card didn't take high speed\n");
@@ -365,7 +375,7 @@ static int probe(void) {
 	__asm__ volatile("mrs %0, cntfrq_el0" : "=r"(per_ms));
 	per_ms /= 1000;
 	gap = per_ms / 50; // 20 us, four clocks of 200 kHz
-	rca = 0;
+	rca = card = 0;
 	puts_("the controller, as the firmware left it:\n");
 	uint32_t can = get(0x40);
 	say("version     ", get(0xfc) >> 16);
@@ -450,14 +460,15 @@ static int probe(void) {
 		puts_("  an old card, of less than 4 GB: this program knows only newer ones\n");
 		return 0;
 	}
+	card = ((c1 >> 8 & 0x3fffff) + 1) * 1024;
 	puts_("  ");
-	number(((uint64_t)(c1 >> 8 & 0x3fffff) + 1) * 1024);
+	number(card);
 	puts_(" sectors of 512 octets\n");
 
 	if (!command(7, rca, R1B, 0, 0, 0) || !until(PRESENT, 3, 0, 1000))
 		return wrong("its selection");
 	uint64_t copying = 0, sum = 0;
-	if (!application(51, 0, R1 | READS, ONE, 1, 8) || !take(1, 8, &copying, &sum))
+	if (!application(51, 0, R1 | DATA_TOO, ONE, 1, 8) || !take(1, 8, &copying, &sum))
 		return wrong("its configuration");
 	puts_("  configuration 0x");
 	for (uint32_t i = 0; i < 8; i++) {
@@ -474,4 +485,117 @@ static int probe(void) {
 
 void sd_probe(void) {
 	puts_(probe() ? "sd probe: done\n" : "sd probe: stopped\n");
+}
+
+// Whether the card has finished what it was given to write, and found no error in it.
+static int finished(void) {
+	for (uint64_t t = now(); now() - t < 1000 * per_ms;) {
+		if (!command(13, rca, R1, 0, 0, 0))
+			return 0;
+		uint32_t s = get(RESPONSE);
+		if (s & 0xfdf90008) { // its error bits
+			say("the card reports an error, state", s);
+			return 0;
+		}
+		if ((s >> 9 & 15) == 4 && s >> 8 & 1)
+			return 1;
+	}
+	return 0;
+}
+
+// Writes `count` sectors of zeros, and waits until the card has them.
+static int zeros(uint32_t first, uint32_t count) {
+	if (first + count > FRONT && first < card - BACK) {
+		puts_("  refused: a place that isn't to be erased\n");
+		return 0;
+	}
+	if (!command(25, first, R1 | DATA_TOO, MANY_OUT, count, 512))
+		return 0;
+	while (count--) {
+		if (!event(WRITE_READY, 1000)) {
+			recover();
+			return 0;
+		}
+		for (uint32_t i = 0; i < 128; i++)
+			REG(SD + DATA) = 0;
+	}
+	if (!event(TRANSFER_DONE, 1000)) {
+		recover();
+		return 0;
+	}
+	return finished();
+}
+
+// Writes zeros over `total` sectors in requests of `each`, and says how long that took, and the longest.
+static int blank(uint32_t first, uint32_t total, uint32_t each) {
+	uint64_t t = now(), longest = 0;
+	for (uint32_t n = 0; n < total; n += each) {
+		uint64_t one = now();
+		if (!zeros(first + n, each))
+			return wrong("a write");
+		one = now() - one;
+		longest = one > longest ? one : longest;
+	}
+	t = now() - t;
+	puts_("  ");
+	number(total / each);
+	puts_(" writes of ");
+	number(each / 2);
+	puts_(" KiB: ");
+	number(t * 1000 / per_ms / (total / each));
+	puts_(" us each, the longest ");
+	number(longest * 1000 / per_ms);
+	puts_("; ");
+	number((uint64_t)total * 512 * per_ms / t);
+	puts_(" kB/s\n");
+	return 1;
+}
+
+// Whether `total` sectors read as zeros.
+static int is_blank(uint32_t first, uint32_t total) {
+	for (uint32_t n = 0; n < total; n += 512) {
+		uint32_t any = 0;
+		if (!command(18, first + n, R1 | DATA_TOO, MANY, 512, 512))
+			return wrong("a read");
+		for (uint32_t block = 0; block < 512; block++) {
+			if (!event(READ_READY, 1000)) {
+				recover();
+				return wrong("a read");
+			}
+			for (uint32_t i = 0; i < 128; i++)
+				any |= get(DATA);
+		}
+		if (!event(TRANSFER_DONE, 1000)) {
+			recover();
+			return wrong("a read");
+		}
+		if (any) {
+			puts_("  NOT ZERO, in the 256 KiB from sector ");
+			number(first + n);
+			puts_("\n");
+			return 0;
+		}
+	}
+	return 1;
+}
+
+static int erase(void) {
+	if (!probe())
+		return 0;
+	if (card < 2 * (FRONT + BACK)) {
+		puts_("  the card is too small\n");
+		return 0;
+	}
+	puts_("erasing its two ends:\n");
+	erasing = 1;
+	int done = blank(0, FRONT, 512) && blank(card - BACK, BACK, 512) && blank(0, 4096, 8);
+	erasing = 0;
+	if (!done || !is_blank(0, FRONT) || !is_blank(card - BACK, BACK))
+		return 0;
+	puts_("  all of it reads as zeros\n");
+	return 1;
+}
+
+void sd_erase(void) {
+	puts_(erase() ? "sd erase: done\n" : "sd erase: stopped\n");
 }

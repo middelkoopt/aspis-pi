@@ -58,10 +58,11 @@ text and prints what was said. It needs the console running.
   arrives at EL2 too, with the MMU off.
 
 [`hello/`](../hello) prints the `psci` node, starts a second core, then prints a line a second and
-blinks the power light (GPIO 42). `s` on the console has it look at the SD card, which it only reads.
+blinks the power light (GPIO 42). `s` on the console has it look at the SD card, which it only reads; `E` erases the card's
+two ends, which leaves it blank.
 
-**Put a card in after the program runs, and take it out before a reset,** unless nothing on it boots: the
-bootloader tries the card first.
+**The card may stay in if nothing on it boots:** the bootloader tries it first, and goes on to USB in the same
+time as without one. A card that may boot goes in after the program runs, and comes out before a reset.
 
 ## The Zero 2 W
 
