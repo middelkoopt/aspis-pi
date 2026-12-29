@@ -7,7 +7,7 @@ formats the volume at the first start and mounts it at later ones ([the passphra
 Tried on the board, with a wrong passphrase, an empty slot and a card that is taken out too. The work is on
 `rpi4-boot` in `aspis/`, not pushed.
 
-**Owed, with the Mac on its charger:** ASPIS's whole suite on that branch, about which the human decided that
+**Owed, at the end of a day:** ASPIS's whole suite on that branch, about which the human decided that
 it can wait ([how](docs/building.md#aspis)), and a replay of the fuzz target `entropy-core`
 (`cargo xtask fuzz`). Run so far: the changed crates' tests, `cargo xtask lint`, and the QEMU boot `store` on
 the latest commit; `devices-a72-v2`, `disk-first` and `disk-restart` before the loader's prompt.
@@ -35,6 +35,6 @@ None.
 4. Look at logs and tests through [`tools/boot.sh`](tools/boot.sh) and [`tools/check.sh`](tools/check.sh),
    which print a screen at the most. Read long files by section.
 
-The bench: the PiUART in the Mac's port 1, the Pi 400 in port 2, unless the Mac is charging there; it runs
-`bench`, so `r` resets it. The card has ASPIS's store, for tests alone, with the passphrase
+The bench: the PiUART and the Pi 400 on a powered hub, which charges the Mac. The Pi 400 runs `bench`, so `r`
+resets it, and its slot is empty. The card, which is out, has ASPIS's store, for tests alone, with the passphrase
 `bench otter violin candle`; `E` and then `P` at `bench` make it new. The Zero is off.

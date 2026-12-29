@@ -4,18 +4,19 @@ A Pi 400 powered, loaded and listened to from one Mac.
 
 > Last verified: 2026-12-28
 
-- **Power and boot files:** the Pi 400's USB-C port to the Mac.
+- **A powered USB-C hub** on the Mac charges it, and has the Pi 400 and the serial adapter on it. Loads take
+  as long as without it. The Mac's own two ports do too, but then nothing charges it.
+- **Power and boot files:** the Pi 400's USB-C port to the hub.
 - **Serial:** an Adafruit PiUART on header pins 1-10, pin 1 to pin 1, **its switch off** (on, it
   joins the Mac's 5 V to the Pi's). Fitted upside down it gives silence.
 - **Watch:** [`tools/console.sh`](../tools/console.sh) (leave with Ctrl-b, d); logged to
   `build/pi400.log`. What is typed there reaches the Pi 400; from a script,
   `tmux send-keys -t pi400 r`.
-- **Which port:** the PiUART goes in the MacBook Air's port 1, where it is `/dev/cu.usbserial-10`, the
-  name `console.sh` expects. In port 2 it is `usbserial-110`: give `console.sh` that. The Pi 400
-  takes the other.
+- **Which port:** any. The PiUART's name changes with it (`/dev/cu.usbserial-1140` on the hub), and
+  `console.sh` takes the first there is. One that runs keeps its name: after a move,
+  `tmux kill-session -t pi400` and start it again.
 - **Which first:** the PiUART, so that the Pi 400's first line is heard. Nothing is harmed the other
   way round.
-- **Charging the Mac** takes one of the two ports: unplug the Pi 400, which needs no shutdown.
 - **If the Mac doesn't see the PiUART,** suspect its cable or how it sits before anything else. Its
   light proves nothing, as the Pi 400 may be what lights it.
 
