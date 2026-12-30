@@ -25,6 +25,9 @@ void sd_probe(void);
 void sd_erase(void);
 // Gives a blank card a partition for ASPIS's store. Refuses one that isn't blank at both ends.
 void sd_partition(void);
+// Writes the system that came with bench into the bootloader's partition, and reads it back. Refuses a card
+// without one.
+void sd_install(void);
 
 // Whether sector `n` is part of the partition table of a card of `sectors`. Never, if it is too small.
 int gpt_has(uint32_t sectors, uint32_t n);

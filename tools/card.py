@@ -2,6 +2,7 @@
 """Makes what goes on an SD card that the Pi 400 starts from by itself, and says how to write it.
 
   tools/card.py build/aspis-test disk5     from a boot folder, for the card that the Mac has as disk5
+  tools/card.py build/aspis-test bench     for a card in the Pi that was made so before: tools/install.sh
 
 The card gets a GUID Partition Table with a partition for the bootloader (FAT32, 512 MiB, with room for two
 systems), which has the folder's config.txt, boot.img and boot.sig, and ASPIS's store (16 GiB), which is empty:
@@ -10,6 +11,9 @@ ASPIS formats it, once a person has typed a new passphrase twice. It is laid out
 
 This writes build/card/front.img and back.img, the table's copy for the card's end, and nothing to the card:
 that takes sudo. The commands it prints check that the disk is an external one of the same size.
+
+With bench it makes build/card-bench, a boot folder with bench and the new system, which bench writes into the
+bootloader's partition alone. The store stays as it is.
 """
 import os
 import plistlib
@@ -59,10 +63,50 @@ def table(sectors):
     return mbr + header(1, last, 2) + entries, entries + header(last, 1, last - ENTRIES)
 
 
+def bootloader(folder, image, first):
+    """Makes the bootloader's partition at a sector of an image, with a boot folder's files."""
+    boot = f"{image}@@{first * SECTOR}"
+    env = dict(os.environ, SOURCE_DATE_EPOCH="1767225600", TZ="UTC0")  # as tools/bootimg.sh
+    files = [os.path.join(folder, name) for name in ("config.txt", "boot.sig", "boot.img")]
+    subprocess.run(["mformat", "-i", boot, "-F", "-T", str(BOOT[1]), "-h", "64", "-s", "32", "-c", "8", "-H", str(BOOT[0]),
+                    "-N", "41535049", "-v", "ASPISBOOT", "::"], check=True, env=env)
+    subprocess.run(["mcopy", "-i", boot, *files, "::"], check=True, env=env)
+
+
+def in_use(image):
+    """How many sectors of a FAT32 partition count, from its first on: up to the end of the last file."""
+    with open(image, "rb") as f:
+        head = f.read(SECTOR)
+        cluster, reserved, fats = struct.unpack_from("<BHB", head, 13)
+        size, = struct.unpack_from("<I", head, 36)
+        f.seek(reserved * SECTOR)
+        table = struct.unpack(f"<{size * SECTOR // 4}I", f.read(size * SECTOR))
+    last = max(n for n, entry in enumerate(table) if entry & 0x0FFFFFFF)
+    return reserved + fats * size + (last - 1) * cluster
+
+
+def for_bench(folder, out):
+    image, system = os.path.join(out, "boot.img"), os.path.join(out, "system.bin")
+    with open(image, "wb") as f:
+        f.truncate(BOOT[1] * SECTOR)
+    bootloader(folder, image, 0)
+    count = in_use(image)
+    with open(image, "rb") as f, open(system, "wb") as to:
+        to.write(struct.pack("<8sI", b"ASPISCRD", count).ljust(SECTOR, b"\0"))
+        to.write(f.read(count * SECTOR))
+    here = os.path.dirname(out)
+    subprocess.run([os.path.join(here, "..", "tools", "bootimg.sh"), os.path.join(here, "bench.bin"),
+                    os.path.join(here, "card-bench")], check=True, env=dict(os.environ, INITFS=system))
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
     folder, disk = sys.argv[1], os.path.basename(sys.argv[2])
+    out = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "build", "card")
+    os.makedirs(out, exist_ok=True)
+    if disk == "bench":
+        return for_bench(folder, out)
     info = plistlib.loads(subprocess.run(["diskutil", "info", "-plist", disk], check=True, capture_output=True).stdout)
     if info.get("Internal", True) or not info.get("WholeDisk") or info.get("VirtualOrPhysical") == "Virtual":
         sys.exit(f"{disk} is no external disk")
@@ -70,8 +114,6 @@ def main():
     sectors = octets // SECTOR
     if sectors < STORE[0] + STORE[1] + MIB:
         sys.exit(f"{disk} is too small: {octets} octets")
-    out = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "build", "card")
-    os.makedirs(out, exist_ok=True)
     front, back = os.path.join(out, "front.img"), os.path.join(out, "back.img")
     first, last = table(sectors)
     with open(back, "wb") as f:
@@ -79,12 +121,7 @@ def main():
     with open(front, "wb") as f:
         f.write(first)
         f.truncate((STORE[0] + CLEAR) * SECTOR)
-    boot = f"{front}@@{BOOT[0] * SECTOR}"
-    env = dict(os.environ, SOURCE_DATE_EPOCH="1767225600", TZ="UTC0")  # as tools/bootimg.sh
-    files = [os.path.join(folder, name) for name in ("config.txt", "boot.sig", "boot.img")]
-    subprocess.run(["mformat", "-i", boot, "-F", "-T", str(BOOT[1]), "-h", "64", "-s", "32", "-c", "8", "-H", str(BOOT[0]),
-                    "-N", "41535049", "-v", "ASPISBOOT", "::"], check=True, env=env)
-    subprocess.run(["mcopy", "-i", boot, *files, "::"], check=True, env=env)
+    bootloader(folder, front, BOOT[0])
     print(f"""{disk}: {info.get("MediaName")}, {octets / 1e9:.0f} GB. To erase it and write the card:
 
 diskutil info -plist {disk} | plutil -extract TotalSize raw - | grep -qx {octets} && \\

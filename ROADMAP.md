@@ -77,24 +77,17 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **What is left of the [boot from a card](docs/rig.md#the-sd-card):** that a changed `boot.img` on it is refused, and a
-   start on a charger, with no computer at the cable.
-2. **A faster start:** the Pi's table of programs without the entries and waits for QEMU's devices (50 s of 77), and programs
-   without debug information in the image that is loaded (perhaps 10 s more).
-3. **[Two systems on a card](#two-systems-on-a-card),** for upgrades that can't leave the Pi without one that starts.
-4. **One card for development too:** a special number in the reset register (`PM_RSTS`), which the bootloader's settings can
-   answer with a start over USB (`[partition=62]`), so that `tools/run.sh` works with a card in that boots. *Untested.*
-5. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
+1. **[Two systems on a card](#two-systems-on-a-card),** for upgrades that can't leave the Pi without one that starts.
+2. **A faster start still.** Of the 20 s the largest part is `unlock`'s, 7 s: how much of that is Argon2id, and how much
+   the 288 MiB that it is lent, is to be measured first. Then the kernel's clearing of all RAM, 1.3 s.
+3. **A start on a charger,** with no computer at the cable, and the production build from the card.
+4. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
    something that keeps ASPIS writing first, which nothing in the Pi's image does.
-6. **Later:** keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for
+5. **Later:** keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for
    speed when there is work ([why](docs/aspis.md#its-clocks-drop-after-a-minute)); ASPIS has power
    management open as D164. Until then the Pi runs slowly, which spares the Mac's battery.
 
 **JTAG comes in at the first silent failure,** not before: serial may be enough.
-
-**The initial image is loaded as ASPIS builds it,** 73 MB, 65 of them debug information, so that what
-is tested is what ASPIS makes. It costs about 8 s a load, and as much again to check the signature. Stripped programs would need a new image,
-with new digests.
 
 ## Two systems on a card
 

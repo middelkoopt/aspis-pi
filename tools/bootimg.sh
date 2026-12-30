@@ -46,9 +46,11 @@ if [ -n "$eeprom" ]; then
 fi
 for line; do echo "$line" >>"$files/config.txt"; done
 # The bootloader takes everything in one FAT image, boot.img, of 180 MB at most; loose files over USB
-# stop after start4.elf. It is as many times 16 MiB as the files need, with 2 MiB to spare.
+# stop after start4.elf. It is as many times 4 MiB as the files need, with 512 KiB to spare, and 8 MiB at least,
+# which FAT16 needs: the bootloader reads all of it and checks its signature, 7 MB of it a second.
 octets=$(cat "$files"/*.* "$files"/overlays/* | wc -c)
-sectors=$(((octets / 1024 + 2048 + 16383) / 16384 * 32768))
+sectors=$(((octets / 1024 + 512 + 4095) / 4096 * 8192))
+[ $sectors -ge 16384 ] || sectors=16384
 [ $sectors -le 65536 ] && cluster=2 || cluster=8
 # mtools takes this for the time now, and writes local time. 2026-01-01, which nothing reads.
 export SOURCE_DATE_EPOCH=1767225600 TZ=UTC0

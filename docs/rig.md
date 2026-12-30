@@ -49,18 +49,26 @@ only what [our key signed](#signed-boot), and logs to serial (`BOOT_UART=1`). No
 
 ```bash
 bench/build.sh
-tools/load.sh build/bench      # then type r on the console, or replug the Pi 400's USB-C cable
+tools/load.sh build/bench      # then tools/to-usb.sh, or replug the Pi 400's USB-C cable without its SD card
 ```
 
 Or in one step, with a deadline: `tools/run.sh build/bench 'bench 2:'` resets, loads, waits for the
 text and prints what was said. It needs the console running.
 
-**Four things bring the board back to waiting on USB:**
+**[`tools/to-usb.sh`](../tools/to-usb.sh) brings the board back to waiting on USB,** also with a card in that it starts
+from, in 12 s. `tools/run.sh` and `tools/install.sh` begin with it. What it uses:
 
-- **`r` typed at `bench`,** which calls Trusted Firmware-A's `SYSTEM_RESET`: about 10 s from the key to
-  the new program.
-- **`reboot` and Enter at [ASPIS's test build](aspis.md#the-test-build),** which shuts down in order, in 1.3 s,
-  and ends in the same call. `tools/run.sh` types this, and `bench` takes the `r` of it.
+- **The number 62 in the reset status** (`PM_RSTS`, `0xfe100020`), where the bootloader looks for the partition to start
+  from. There is none of that number, but our EEPROM's settings answer it with a start over USB (`[partition=62]`).
+  A reset leaves the number alone.
+- **`u` typed at `bench`** leaves it there and calls Trusted Firmware-A's `SYSTEM_RESET`. `r` is the same with 0, for a
+  start as usual.
+- **`u` typed at the loader of [ASPIS's test build](aspis.md#the-test-build)** does the same. It hears it for 0.25 s, at
+  each start, so the script types it many times.
+- **`reboot` and Enter at ASPIS's test build** shuts down in order, in 1.3 s, and gets it to the loader.
+
+**Two more things reset it:**
+
 - **The watchdog.** [ASPIS's own](aspis.md#when-aspis-hangs-or-panics) resets the board when ASPIS hangs or panics. The
   firmware has one too: with `kernel_watchdog_timeout=15` in `config.txt` the board resets 15 s after the program
   starts, whatever it does by then, unless the program turns it off. For `bench`:
@@ -102,7 +110,8 @@ The console says `BOOT-EEPROM: UPDATED`, and the board resets and waits on USB a
   boot.img` or `not found: boot.sig`, and [`tools/run.sh`](../tools/run.sh) repeats it.
 - **After a refusal** the bootloader's USB port is stuck until a reset. `BOOT_ORDER=0xf31` with
   `MAX_RESTARTS=0` makes one, and the board waits on USB again about 9 s later.
-- **The check takes** 1.3 s for `bench` and 8 s for ASPIS's 96 MiB. It covers the whole image, used or not.
+- **The check takes** 0.08 s for each MiB. It covers the whole image, used or not, and is the bootloader's own code: a
+  smaller image is all that makes it faster.
 - **`config.txt` beside `boot.img` isn't signed.** With the check on, the bootloader doesn't ask for it over USB.
 - **It protects against a wrong or damaged `boot.img`,** not against somebody who has the board: with a card
   they can flash another bootloader ([why](../ROADMAP.md#trust)).
@@ -110,7 +119,6 @@ The console says `BOOT-EEPROM: UPDATED`, and the board resets and waits on USB a
   chip's ROM looks for `recovery.bin` there first. stage0 writes one with the plain settings, and wipes the card:
   `stage0 build eeprom --model pi4 --boot-order 0x31 --set BOOT_UART=1 --to zero`.
 
-*Not tried: whether it refuses a changed `boot.img` on an SD card too.*
 
 ### A passphrase in the EEPROM
 
@@ -136,6 +144,8 @@ core, then prints a line a second and blinks the power light (GPIO 42). On the c
 | `s` | looks at the SD card, which it only reads |
 | `E` | erases the card's two ends, which leaves it blank |
 | `P` | gives a blank card a partition table with ASPIS's store, 16 GiB; refuses one that isn't blank |
+| `u` | resets the board, which then waits on USB |
+| `W` | writes the system that came with it into the [card's boot partition](#the-sd-card); refuses a card without one |
 
 **It is a serial port on [the USB-C cable](#the-usb-console) too,** which says and hears what the PiUART does.
 
@@ -158,20 +168,35 @@ tools/card.py build/aspis-test disk5        # writes nothing to it, but prints t
 
 ASPIS asks for a new passphrase at the next start, twice, at [its console](#the-usb-console).
 
-| From the board's reset, with ASPIS's test build of 96 MiB | |
-| --- | --- |
-| The bootloader begins to load | 3 s |
-| It has read `boot.img` | 8 s |
-| It has checked the signature | 16 s |
-| Our loader runs | 19 s |
-| The kernel's first line | 21 s |
-| The disk is open | 36 s |
-| "boot complete" | 77 s, 50 of them [spent waiting](aspis.md#how-far-aspis-gets-on-a-pi-400) |
+**From then on the card stays in the Pi 400:**
 
-- **`tools/run.sh` can't load anything while such a card is in,** as the bootloader tries the card first and never waits
-  on USB. A card without a boot partition may stay in: the bootloader says "No bootable partitions" and goes on.
+```bash
+tools/install.sh build/aspis-test           # 30 s, and the board starts from it
+```
+
+It has the board wait on USB, and sends it `bench` with the new system in its `boot.img`. `bench` writes that into the
+boot partition and reads it back, 17 MB in 2.6 s. The store stays.
+
+| From the board's reset, with ASPIS's test build of 16 MiB | |
+| --- | --- |
+| The bootloader begins to load | 2.8 s |
+| It has read `boot.img` | 3.7 s |
+| It has checked the signature | 5.1 s |
+| Our loader runs | 6.9 s |
+| The kernel's first line | 8.5 s |
+| `unlock` runs | 10.8 s |
+| The disk is open | 18.2 s |
+| "boot complete" | 19.8 s |
+
+- **A changed `boot.img` is refused:** the bootloader tries it three times, in 8 s, says `Bad signature boot.img`, and
+  waits on USB, where `tools/install.sh` puts it right.
+- **The production build takes no commands,** so with that on the card only a replug without it gets the board back to USB.
+- **A card without a boot partition may stay in:** the bootloader says "No bootable partitions" and goes on.
 - **`boot.img` is enough on its partition.** Raspberry Pi's documentation asks for a `start4.elf` beside it, and none is
   needed.
+- **`EEPROM=` with [`tools/bootimg.sh`](../tools/bootimg.sh) makes a system that brings new settings for the EEPROM:** the
+  board flashes them at its first start from the card. The card then has the settings too, with the passphrase in them,
+  until the next system is installed.
 - **Our two cards** are labeled: card 1 has ASPIS's test build and its store, and card 4 has `bench`, alone in a small
   partition. The Pi reads both at 11.7 MB/s once [its clocks have dropped](aspis.md#its-clocks-drop-after-a-minute).
 

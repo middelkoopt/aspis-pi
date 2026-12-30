@@ -56,7 +56,9 @@ It installs the Rust its `rust-toolchain.toml` pins, and takes a few minutes the
 In `aspis/build/production/`: `kernel.elf` (11 MB, 1.6 MB without debug information), `initfs.img`
 (73 MB, 8.3 MB without) and `aspis.efi`.
 
-With `--rpi4` it makes the Pi's `initfs.img` and `loader.bin` too, in `rpi4/` there. With `--test-build` all of it goes in
+With `--rpi4` it makes the Pi's `initfs.img` and `loader.bin` too, in `rpi4/` there. **The Pi's have no debug
+information,** which is nine tenths of the octets: the bootloader reads and checks all of an image, 7 MB a second. The
+programs with it are in `programs/` beside `rpi4/`, and any commit's can be built again. With `--test-build` all of it goes in
 `aspis/build/test/`.
 
 **What a change touched:** [`tools/check.sh`](../tools/check.sh)` aspis-storage aspis-driver` tests and

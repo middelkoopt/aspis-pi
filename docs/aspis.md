@@ -37,7 +37,7 @@ board.
 | `0x2000000` | the kernel, 2.5 MB |
 | `0x4000000` | the boot information, 64 KiB, then the device tree, then a page for the disk's key, which the loader leaves empty |
 | `0x5000000` | the root server, 0.8 MB |
-| `0x8000000` | the initial image, 73 MB; `config.txt` says so (`initramfs`), and the loader takes the place from the device tree |
+| `0x8000000` | the initial image, 7 MB, whose programs have [no debug information](building.md#aspis); `config.txt` says so (`initramfs`), and the loader takes the place from the device tree |
 | `0x30000000` | [the panic region](#when-aspis-hangs-or-panics), 8 MiB and 16 KiB, which nothing clears |
 
 - **It shares the UEFI stub's `elf.rs`, `root.rs` and `handoff.rs`,** where they are. So the line about the
@@ -53,7 +53,7 @@ board.
 - **The kernel's first line comes 1.3 s after the loader's last.** It zeroes all free RAM before it says
   anything, at about 3 GB/s; with 1 GB (`total_mem=1024` in `config.txt`) it takes 0.3 s.
 - **It turns the MMU and the caches on before it reads the image,** with tables of its own that map RAM
-  and the devices it uses; it hashes 73 MB in 0.35 s. Until then unaligned accesses and atomics
+  and the devices it uses; it hashes 200 MB a second. Until then unaligned accesses and atomics
   fault. `handoff.rs` turns them off again. An exception at EL2 is printed.
 - **It has the Pi's firmware turn the USB-C port's controller on,** and names the controller in the device tree only
   if the answer says that it has power ([why](#the-usb-c-ports-controller)). If no answer comes within a second it
@@ -95,8 +95,8 @@ the kernel. Both do it with the same library, `aspis-unlock`.
     the person <-> the Mac's serial port <-> usb-console (the driver, with the focus) <-> unlock -> a page -> storage
 
 1. **It asks at [the console](#the-console),** about 5 s after the kernel's first line. All but storage goes on meanwhile.
-2. **It works out the key** with Argon2id over 256 MiB, which makes a guess expensive: 8 to 9 s for a try, once
-   [the clocks have dropped](#its-clocks-drop-after-a-minute).
+2. **It works out the key** with Argon2id over 256 MiB, which makes a guess expensive: 7 s for a try in the first
+   minute, and more once [the clocks have dropped](#its-clocks-drop-after-a-minute).
 3. **It puts the key into a page** that the loader left empty and only storage gets too, gives its memory back, and
    reports. Storage waits for that report, and is the last program of the boot.
 
@@ -105,7 +105,7 @@ the kernel. Both do it with the same library, `aspis-unlock`.
 - **The board may keep the passphrase itself,** and then starts alone: a line `ASPIS_PASSPHRASE=` in the EEPROM's settings
   ([how](rig.md#a-passphrase-in-the-eeprom)). The firmware leaves a copy of the settings in memory (`nvram@0` in its device
   tree), the loader hands the line on behind the key's place in the page, and `unlock` tries it before it asks anybody. The
-  disk is open 14.5 s after the kernel's first line. A new disk is set up by a person alone.
+  disk is open 10 s after the kernel's first line. A new disk is set up by a person alone.
 - **That protects a card that is taken alone,** as whoever has the board can read its EEPROM. It stands in for a key in OTP
   behind an enforced signed boot, which would come the same way.
 - **Whoever comes to the port gets a fresh question:** what somebody else began to type is gone.
@@ -121,21 +121,21 @@ first line:
 | --- | --- |
 | 0.1 | "4 of 4 cores online" |
 | 0.2 | the root server starts |
-| 0.7-1.4 | `entropy-service`, `memory-server` and `device-manager` run; "3 devices, and no PCIe host bridge" |
-| 1.8-2.1 | `rng200` runs, the driver of the Pi's random number generator, and `emmc2`, the SD card's |
-| 1.7 | `watchdog` runs, and is armed |
-| 2.3 | `usb-console` runs |
-| 2.9 | **the entropy gate opens** |
-| 4.5 | **`unlock` asks for the passphrase** |
-| 32 | `bootfb` runs, after waiting for QEMU's PCIe and random number drivers |
-| 32-33 | `names` and `time` run |
-| 53 | the IP server and the two that need it aren't started, for want of `virtio-net` |
-| 53, or 5 s after the disk is unlocked | **storage mounts its volume,** which it formats first if it is new; "boot complete: 8 entries" |
+| 0.4-0.9 | `entropy-service`, `memory-server` and `device-manager` run; "3 devices, and no PCIe host bridge" |
+| 1.2 | `watchdog` runs, and is armed, and `rng200`, the driver of the Pi's random number generator |
+| 1.7 | `emmc2`, the SD card's, and `usb-console` run |
+| 2.1 | **the entropy gate opens** |
+| 2.3 | **`unlock` runs,** and asks for the passphrase if the EEPROM has none |
+| 2.9-3.5 | `bootfb`, `names` and `time` run |
+| 9.8 | the disk is open, by the EEPROM's passphrase |
+| 11.4 | **storage has mounted its volume,** which it formats first if it is new; "boot complete: 8 entries" |
 
 [`tools/boot.sh`](../tools/boot.sh) shows the last boot so, on one screen.
 
-**50 s of it are waits for what no Pi has:** `bootfb` waits 30 s for the drivers of PCIe and of QEMU's random numbers, and
-then the IP server 20 s for that of QEMU's network card. Storage comes last, so it waits too.
+**The Pi's table of programs leaves out what a Pi can't start** (`NOT_ON_A_RASPBERRY_PI_4` in
+`tools/boot-manifest/src/entries/mod.rs`): the drivers of PCIe and of QEMU's devices, and all that needs a network. The
+root server doesn't know that a device will never come, so whoever waits for its driver waits as long as that one may
+take, 20 or 30 s.
 
 **The gate** opens once `entropy-service` has 384 bits of randomness from a source it trusts (ADR
 0076). A Cortex-A72 has no instruction for it, so on a Pi the one source is `rng200`. Storage, names,
@@ -163,7 +163,7 @@ tools/usb.py console 'Passphrase: ' 'bench otter violin candle' 'storage starts'
 | `reboot` | shuts down in order, and resets the board, which then waits on USB |
 
 - **`reboot` closes the store:** storage finishes its volume, the memory with keys is cleared, and the next boot
-  mounts the same generation, with nothing to replay. From the command to the next prompt is 29 s, load included.
+  mounts the same generation, with nothing to replay. From the command to the next "boot complete" is 21 s from the card.
 - **`poweroff` leaves the board to a replug,** and so does a kernel that panics or hangs.
 - **It has the Pi's own table of programs,** with `emmc2`, `usb-console` and `unlock`. Its storage also gives the store a
   test's authority; the production build mounts that store as before.

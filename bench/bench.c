@@ -56,19 +56,27 @@ static void drain(void) {
 
 static uint32_t sd_wanted; // the key
 
-// Serves a key: r resets, s asks for a look at the SD card, E for its erasure and P for its partition; all
-// is echoed.
+// The power management's reset status, whose bits 0, 2, 4, 6, 8 and 10 tell the bootloader a partition. 62 is
+// none: our bootloader's settings (tools/eeprom.sh) then start over USB, though a card is there that boots.
+#define RSTS REG(0xfe100020)
+#define RSTS_PARTITION 0x555u
+#define RSTS_USB 0x554u
+#define PM_PASSWORD 0x5a000000u
+
+// Serves a key: r resets, u too, but to wait on USB, s asks for a look at the SD card, E for its erasure, P for
+// its partition and W for the system that came with bench; all is echoed.
 static void typed(uint32_t c) {
 	puts_("typed 0x");
 	hex(c);
-	if (c == 'r') {
+	if (c == 'r' || c == 'u') {
+		RSTS = PM_PASSWORD | (RSTS & 0xffffffu & ~RSTS_PARTITION) | (c == 'u' ? RSTS_USB : 0);
 		puts_(": SYSTEM_RESET\n");
 		drain();
 		usb_stop();
 		psci(0x84000009, 0, 0, 0);
 		puts_("SYSTEM_RESET came back");
 	}
-	if (c == 's' || c == 'E' || c == 'P')
+	if (c == 's' || c == 'E' || c == 'P' || c == 'W')
 		sd_wanted = c;
 	puts_("\n");
 }
@@ -214,8 +222,11 @@ void bench(uint64_t dtb) {
 	REG(UART + 0x28) = 3;
 	REG(UART + 0x2c) = 3 << 5 | 1 << 4;         // LCRH: 8n1, FIFOs
 	REG(UART + 0x30) = 1 << 9 | 1 << 8 | 1;     // CR: receive, transmit, on
-	puts_("aspis-pi bench: type r to reset, s to look at the SD card, E to erase it, P to give a blank one "
-		"ASPIS's partition\n");
+	puts_("aspis-pi bench: type r to reset, u to do so and wait on USB, s to look at the SD card, E to erase it, "
+		"P to give a blank one ASPIS's partition, W to write the system that came with this\n");
+	puts_("reset status 0x");
+	hex(RSTS);
+	puts_("\n");
 	show_node(dtb, "psci");
 	start_second();
 	usb_start();
@@ -237,6 +248,8 @@ void bench(uint64_t dtb) {
 			sd_erase();
 		if (sd_wanted == 'P')
 			sd_partition();
+		if (sd_wanted == 'W')
+			sd_install();
 		sd_wanted = 0;
 	}
 }

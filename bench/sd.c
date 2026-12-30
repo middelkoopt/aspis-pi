@@ -1,8 +1,9 @@
 // Looks at the SD card and its controller, EMMC2 of the BCM2711: what the controller says of itself,
 // which card there is, what is on it, and how fast the processor can read it by copying each word
 // itself, as ASPIS's driver is to (no DMA). That only reads: command() refuses every command that isn't
-// on its list. Two may write: sd_erase(), and nothing but zeros, over the two ends of the card; and
-// sd_partition(), and nothing but a partition table, on a card whose two ends are zeros.
+// on its list. Three may write: sd_erase(), and nothing but zeros, over the two ends of the card;
+// sd_partition(), and nothing but a partition table, on a card whose two ends are zeros; and sd_install(),
+// and nothing but what came with bench, into the partition for the bootloader of a card that has one.
 //
 // The controller is an "SD Host Controller" 3.0 (SD Association, Part A2), the card is started as the
 // Physical Layer Specification says (Part 1, 4.2.3). What is this chip's own, from Raspberry Pi's
@@ -63,6 +64,7 @@ static uint32_t rca;    // the card's address, in the upper half
 static uint32_t card;   // how many sectors it has, or 0
 static int erasing;     // whether zeros may be written
 static int partitioning; // whether a partition table may be written
+static int installing;   // whether the bootloader's partition may be written
 static uint32_t failure; // STATUS of the last command that failed
 static int watch_interrupt;
 static uint32_t pending[GIC_WORDS]; // at the end of the command that is watched
@@ -143,13 +145,13 @@ static void recover(void) {
 	set(STATUS, ~0u);
 }
 
-// Only these, but for writing many blocks while erasing and one while partitioning: nothing else can
+// Only these, but for writing many blocks while erasing or installing and one while partitioning: nothing else can
 // change what the card holds. 6 is two commands: after 55 it sets the bus width, and by itself the speed,
 // both until the card loses power.
 static int harmless(uint32_t index) {
 	return index == 0 || index == 2 || index == 3 || index == 6 || index == 7 || index == 8 ||
 		index == 9 || index == 13 || index == 17 || index == 18 || index == 41 || index == 51 ||
-		index == 55 || (index == 25 && erasing) || (index == 24 && partitioning);
+		index == 55 || (index == 25 && (erasing || installing)) || (index == 24 && partitioning);
 }
 
 // Sends a command, and waits for its answer. For one with data, `count` blocks of `size` octets.
@@ -664,4 +666,123 @@ static int partition(void) {
 
 void sd_partition(void) {
 	puts_(partition() ? "sd partition: done\n" : "sd partition: stopped\n");
+}
+
+// What tools/card.py puts into bench's boot.img, and the firmware then into RAM: a sector with the name below
+// and the count of the sectors that follow it, which are the front of the bootloader's partition.
+#define SYSTEM 0x8000000u
+#define SYSTEM_MOST (160u << 11) // a boot.img has 180 MB at most
+// The partition, as tools/card.py lays it out.
+#define BOOT_FIRST 2048u
+#define BOOT_LAST (BOOT_FIRST + (512u << 11) - 1)
+
+// Whether the card's first partition is the bootloader's, by the kind, the place and the size.
+static int has_boot_partition(void) {
+	static const uint32_t kind[4] = {0xc12a7328, 0x11d2f81f, 0xa0004bba, 0x3bc93ec9};
+	uint64_t copying = 0, sum = 0;
+	if (!sectors(1, 1, &copying, &sum) || le32(0) != 0x20494645 || le32(4) != 0x54524150 || le32(72) != 2) // EFI PART
+		return 0;
+	if (!sectors(2, 1, &copying, &sum))
+		return 0;
+	for (uint32_t i = 0; i < 4; i++)
+		if (le32(4 * i) != kind[i])
+			return 0;
+	return le32(32) == BOOT_FIRST && !le32(36) && le32(40) == BOOT_LAST && !le32(44);
+}
+
+// Writes `count` sectors from RAM into the partition, and waits until the card has them.
+static int install_some(uint32_t first, uint32_t count, const volatile uint32_t *from) {
+	if (first < BOOT_FIRST || first + count - 1 > BOOT_LAST) {
+		puts_("  refused: a place outside the bootloader's partition\n");
+		return 0;
+	}
+	if (!command(25, first, R1 | DATA_TOO, MANY_OUT, count, 512))
+		return 0;
+	while (count--) {
+		if (!event(WRITE_READY, 1000)) {
+			recover();
+			return 0;
+		}
+		for (uint32_t i = 0; i < 128; i++)
+			REG(SD + DATA) = *from++;
+	}
+	if (!event(TRANSFER_DONE, 1000)) {
+		recover();
+		return 0;
+	}
+	return finished();
+}
+
+// Whether `count` sectors read back as they are in RAM.
+static int is_installed(uint32_t first, uint32_t count, const volatile uint32_t *from) {
+	uint32_t other = 0;
+	if (!command(18, first, R1 | DATA_TOO, MANY, count, 512))
+		return 0;
+	while (count--) {
+		if (!event(READ_READY, 1000)) {
+			recover();
+			return 0;
+		}
+		for (uint32_t i = 0; i < 128; i++)
+			other |= get(DATA) ^ *from++;
+	}
+	if (!event(TRANSFER_DONE, 1000)) {
+		recover();
+		return 0;
+	}
+	return !other;
+}
+
+static int install(void) {
+	const volatile uint32_t *system = (const volatile uint32_t *)(uintptr_t)SYSTEM;
+	static const char name[8] = {'A', 'S', 'P', 'I', 'S', 'C', 'R', 'D'};
+	for (uint32_t i = 0; i < 8; i++)
+		if ((system[i / 4] >> 8 * (i % 4) & 0xff) != (uint8_t)name[i]) {
+			puts_("  this bench came without a system: tools/card.py makes one that has it\n");
+			return 0;
+		}
+	uint32_t total = system[2];
+	if (!total || total > SYSTEM_MOST) {
+		puts_("  the system's size is wrong\n");
+		return 0;
+	}
+	if (!probe())
+		return 0;
+	if (card <= BOOT_LAST || !has_boot_partition()) {
+		puts_("  the card has no partition for the bootloader, so nothing is written: tools/card.py gives it one\n");
+		return 0;
+	}
+	puts_("writing ");
+	number(total / 2);
+	puts_(" KiB into the bootloader's partition:\n");
+	const volatile uint32_t *from = system + 128;
+	uint64_t t = now();
+	installing = 1;
+	int done = 1;
+	for (uint32_t n = 0, some; done && n < total; n += some) {
+		some = total - n < 512 ? total - n : 512;
+		done = install_some(BOOT_FIRST + n, some, from + 128ull * n);
+	}
+	installing = 0;
+	if (!done)
+		return wrong("a write");
+	uint64_t written = now() - t;
+	t = now();
+	for (uint32_t n = 0, some; n < total; n += some) {
+		some = total - n < 512 ? total - n : 512;
+		if (!is_installed(BOOT_FIRST + n, some, from + 128ull * n)) {
+			puts_("  it doesn't read back as written\n");
+			return 0;
+		}
+	}
+	puts_("  written in ");
+	number(written / per_ms);
+	puts_(" ms, and read back the same in ");
+	number((now() - t) / per_ms);
+	puts_(" ms\n");
+	return 1;
+}
+
+void sd_install(void) {
+	puts_(install() ? "sd install: done\n" : "sd install: stopped\n");
 }

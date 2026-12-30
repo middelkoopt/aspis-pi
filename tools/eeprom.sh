@@ -35,12 +35,15 @@ mkdir -p $out
 rpi-eeprom-config "$release" | grep -v '^BOOT_UART=\|^BOOT_ORDER=' >$out/boot.conf
 echo BOOT_UART=1 >>$out/boot.conf
 [ -z "${PASSPHRASE:-}" ] || printf 'ASPIS_PASSPHRASE=%s\n' "$PASSPHRASE" >>$out/boot.conf
+# A program that leaves 62 as the partition in the reset status gets a start over USB, though a card is there
+# that boots: u at bench. The filter counts to the end, so it is the last.
+usb='[partition=62]\nBOOT_ORDER=0xf3\nPARTITION=0\n'
 if [ "$1" = signed ]; then
-	printf 'BOOT_ORDER=0xf31\nMAX_RESTARTS=0\nSIGNED_BOOT=1\n' >>$out/boot.conf
+	printf "BOOT_ORDER=0xf31\nMAX_RESTARTS=0\nSIGNED_BOOT=1\n$usb" >>$out/boot.conf
 	update-pieeprom.sh -c $out/boot.conf -i "$release" -o $out/pieeprom.bin -k $key >$out/log 2>&1 ||
 		{ cat $out/log >&2; exit 1; }
 else
-	echo BOOT_ORDER=0x31 >>$out/boot.conf
+	printf "BOOT_ORDER=0x31\n$usb" >>$out/boot.conf
 	update-pieeprom.sh -c $out/boot.conf -i "$release" -o $out/pieeprom.bin >$out/log 2>&1 ||
 		{ cat $out/log >&2; exit 1; }
 fi
