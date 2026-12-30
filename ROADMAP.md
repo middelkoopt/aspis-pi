@@ -77,11 +77,16 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **A boot from the SD card,** so that the Pi needs no Mac at all: `boot.img` and `boot.sig` on a partition for the
-   bootloader, beside the store's. *Untested:* a signed boot from a card, and the bootloader with such a partition table.
-2. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
+1. **What is left of the [boot from a card](docs/rig.md#the-sd-card):** that a changed `boot.img` on it is refused, and a
+   start on a charger, with no computer at the cable.
+2. **A faster start:** the Pi's table of programs without the entries and waits for QEMU's devices (50 s of 77), and programs
+   without debug information in the image that is loaded (perhaps 10 s more).
+3. **[Two systems on a card](#two-systems-on-a-card),** for upgrades that can't leave the Pi without one that starts.
+4. **One card for development too:** a special number in the reset register (`PM_RSTS`), which the bootloader's settings can
+   answer with a start over USB (`[partition=62]`), so that `tools/run.sh` works with a card in that boots. *Untested.*
+5. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
    something that keeps ASPIS writing first, which nothing in the Pi's image does.
-3. **Later:** keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for
+6. **Later:** keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for
    speed when there is work ([why](docs/aspis.md#its-clocks-drop-after-a-minute)); ASPIS has power
    management open as D164. Until then the Pi runs slowly, which spares the Mac's battery.
 
@@ -90,6 +95,25 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 **The initial image is loaded as ASPIS builds it,** 73 MB, 65 of them debug information, so that what
 is tested is what ASPIS makes. It costs about 8 s a load, and as much again to check the signature. Stripped programs would need a new image,
 with new digests.
+
+## Two systems on a card
+
+An upgrade is written beside the system that runs, and tried once; if it doesn't come up, the old one starts again. ASPIS
+plans this for its UEFI boot, with two slots, `a` and `b`, that each have a kernel and the initial image that belongs to it
+(ADR 0035, rule 6). How a slot is chosen and how a failed start falls back is open there (D146, for its chunk C79).
+
+| Layer | Has | Who chooses |
+| --- | --- | --- |
+| The boot code, which rarely changes | Pi firmware, Trusted Firmware-A, a small loader | the Pi's bootloader, by its one-time `tryboot` |
+| The system | kernel and initial image | our loader |
+
+- **For it:** the rules are ASPIS's own and may serve its UEFI boot too, and the system's signature needn't be the Pi's
+  RSA-2048.
+- **Against it:** our loader has to read files from the card and check a signature, which the firmware does now.
+- **The loader may never have to write:** ASPIS already counts the starts that went wrong, in RAM that a reset leaves alone
+  ([how](docs/aspis.md#when-aspis-hangs-or-panics)).
+- **The bootloader in our EEPROM** (2026-10-30) doesn't go on to the second partition when the first one's `boot.img` fails;
+  the release of 2026-11-17 does, by its notes. *Untested.*
 
 ## Decided against
 

@@ -62,7 +62,8 @@ board.
 - **It has the firmware make a picture as large as the screen's,** and tells the kernel where its memory is
   (`mailbox.rs`). The kernel's console draws its own messages there, never a server's, so the screen stands still once
   the root server runs. `bootfb` then has it for whoever wants to draw. On 2026-12-29: 1920 x 1080 at `0x3e3cf000`, in
-  the VideoCore's memory. *Not tried: no screen, a screen plugged in later. The colors aren't confirmed by eye.*
+  the VideoCore's memory. Its colors are
+  right, by eye. *Not tried: no screen, a screen plugged in later.*
 - **The kernel's arguments are fixed when it is built,** from `ASPIS_COMMAND_LINE`, and none without it. So the
   signature of `boot.img` covers them. It prints them if there are any.
 
@@ -132,6 +133,9 @@ first line:
 | 53, or 5 s after the disk is unlocked | **storage mounts its volume,** which it formats first if it is new; "boot complete: 8 entries" |
 
 [`tools/boot.sh`](../tools/boot.sh) shows the last boot so, on one screen.
+
+**50 s of it are waits for what no Pi has:** `bootfb` waits 30 s for the drivers of PCIe and of QEMU's random numbers, and
+then the IP server 20 s for that of QEMU's network card. Storage comes last, so it waits too.
 
 **The gate** opens once `entropy-service` has 384 bits of randomness from a source it trusts (ADR
 0076). A Cortex-A72 has no instruction for it, so on a Pi the one source is `rng200`. Storage, names,
@@ -217,7 +221,8 @@ only one so far.
   reads when they are touched. A change is durable once its program commits it (ADR 0077).
 - **A volume is always encrypted,** under a passphrase that a person types at each start
   ([how](#the-passphrase)). It is a partition of 16 GiB at the most (`crates/storage/src/volume.rs`).
-  Storage formats an empty one, in 3 s. Our card has one, made with [`bench`](rig.md#bench).
+  Storage formats an empty one, in 3 s. A card gets one from [`tools/card.py`](rig.md#the-sd-card), or from
+  [`bench`](rig.md#bench) if the Pi isn't to start from it.
 - **The Pi has an initial image of its own,** `cargo xtask build --rpi4`: ASPIS's, but that storage uses
   `emmc2`. A manifest's entry names the one driver whose disk it uses, and ASPIS's own names `virtio-blk`.
 - **The loader asks the slot for a card,** and puts the controller into the device tree only if one answers.

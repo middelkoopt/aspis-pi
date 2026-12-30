@@ -74,8 +74,8 @@ text and prints what was said. It needs the console running.
   beside it. With loose files the transfer stops after `start4.elf` and `fixup4.dat`.
 - **`rpiboot` insists on a first-stage file,** which this boot never sends: an empty
   `bootcode4.bin` does. The ones in `usbboot`'s `recovery` folders flash the EEPROM.
-- **From plugging in to our program is about 14 s:** 9 s for the bootloader to look at the SD card
-  and give up on it, then USB, where a 16 MB `boot.img` takes 2 s.
+- **3 s after it has power the bootloader begins to load,** from the card or, if nothing on it boots, over USB, where
+  a 16 MB `boot.img` takes 2 s.
 - **The bootloader and `start4.elf` log to serial** (`BOOT_UART=1`, `uart_2ndstage=1`): what each
   tried, found and loaded. `Customer key hash 0000…` there says that no signing key is in OTP.
 - **Trusted Firmware-A enters the program** at EL2, at `0x80000`, with the device tree's address in
@@ -110,7 +110,7 @@ The console says `BOOT-EEPROM: UPDATED`, and the board resets and waits on USB a
   chip's ROM looks for `recovery.bin` there first. stage0 writes one with the plain settings, and wipes the card:
   `stage0 build eeprom --model pi4 --boot-order 0x31 --set BOOT_UART=1 --to zero`.
 
-*Not tried: a signed boot from an SD card.*
+*Not tried: whether it refuses a changed `boot.img` on an SD card too.*
 
 ### A passphrase in the EEPROM
 
@@ -147,9 +147,33 @@ core, then prints a line a second and blinks the power light (GPIO 42). On the c
 
 ### The SD card
 
-**It may stay in if nothing on it boots,** as ours, with ASPIS's store: the bootloader tries it first, says "No
-bootable partitions", and goes on to USB in the same time as without one. A card that may boot goes in after
-the program runs, and comes out before a reset.
+**The Pi 400 starts from a card by itself,** and ASPIS then opens its store without anybody, as tried on 2026-12-30.
+`tools/card.py` lays such a card out as ASPIS does its own disks: a partition for the bootloader, with `config.txt`,
+`boot.img` and `boot.sig`, and behind it the store. Everything on the card is lost.
+
+```bash
+diskutil list external physical             # the card, such as disk5
+tools/card.py build/aspis-test disk5        # writes nothing to it, but prints the commands that do, with sudo
+```
+
+ASPIS asks for a new passphrase at the next start, twice, at [its console](#the-usb-console).
+
+| From the board's reset, with ASPIS's test build of 96 MiB | |
+| --- | --- |
+| The bootloader begins to load | 3 s |
+| It has read `boot.img` | 8 s |
+| It has checked the signature | 16 s |
+| Our loader runs | 19 s |
+| The kernel's first line | 21 s |
+| The disk is open | 36 s |
+| "boot complete" | 77 s, 50 of them [spent waiting](aspis.md#how-far-aspis-gets-on-a-pi-400) |
+
+- **`tools/run.sh` can't load anything while such a card is in,** as the bootloader tries the card first and never waits
+  on USB. A card without a boot partition may stay in: the bootloader says "No bootable partitions" and goes on.
+- **`boot.img` is enough on its partition.** Raspberry Pi's documentation asks for a `start4.elf` beside it, and none is
+  needed.
+- **Our two cards** are labeled: card 1 has ASPIS's test build and its store, and card 4 has `bench`, alone in a small
+  partition. The Pi reads both at 11.7 MB/s once [its clocks have dropped](aspis.md#its-clocks-drop-after-a-minute).
 
 ## The Zero 2 W
 

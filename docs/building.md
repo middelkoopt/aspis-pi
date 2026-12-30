@@ -13,6 +13,7 @@ which git ignores.
 | Trusted Firmware-A (TF-A), pinned | [`tools/tfa.sh`](../tools/tfa.sh) | `build/bl31.bin`, 41 kB, a release build |
 | A boot folder of any program | [`tools/bootimg.sh`](../tools/bootimg.sh) | the program, TF-A and the Pi firmware in one `boot.img` |
 | The Pi 400's bootloader, with our settings | [`tools/eeprom.sh`](../tools/eeprom.sh) | `build/eeprom/`, a boot folder that flashes it ([how](rig.md#signed-boot)) |
+| An SD card that starts the Pi 400 by itself | [`tools/card.py`](../tools/card.py) | `build/card/`, and the commands that write it ([how](rig.md#the-sd-card)) |
 | ASPIS and its loader | [`tools/aspis.sh`](../tools/aspis.sh) | `build/aspis/`, a boot folder |
 | The same as a [test build](aspis.md#the-test-build), with commands on the console | `tools/aspis.sh test` | `build/aspis-test/`, a boot folder |
 
@@ -102,6 +103,10 @@ cargo xtask fuzz report sdcard-answers                      # ASPIS asks for one
   toolchain's `llvm-cov`, gives the same for one crate in seconds. Build it with `LLVM_PROFILE_FILE=/dev/null`, or the
   build scripts leave `default_*.profraw` files all over `aspis/`, and with `LIBCRUX_DISABLE_SIMD128=1` and
   `LIBCRUX_DISABLE_SIMD256=1`, or the fuzz gate refuses to build.
+- **`tmin` may give an empty input that doesn't crash.** Then cut the input by hand, by the target's own description of it.
+- **A new interface has its place in lists that only the host tests hold:** `INTERFACES` in `fuzz/gate/src/idl_repo.rs`,
+  the tables in `call_core_targets.rs` beside it, `FRAGMENTS` in `crates/ceremony/src/genesis.rs`, and the counts in
+  that crate's `tests/genesis.rs` and in `fuzz/cedar/tests/schemas.rs`.
 - **The gate knows ASPIS's code by name:** a new reason to refuse a boot manifest, for one, has to have its row in
   `fuzz/gate/src/boot_targets.rs`, or the gate doesn't build. `tools/check.sh` doesn't see that; `cargo xtask lint` does.
 
