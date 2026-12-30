@@ -10,6 +10,11 @@ hold nothing of their own.
 Pi 400 without UEFI: Trusted Firmware-A and a loader of our own, to be trusted at least as far as
 ASPIS's UEFI boot.
 
+**Why:** to learn and to have fun, by playing with ASPIS on our own branch, up to its goals and rules. At the
+end its owner, Nicole Roy, gets a pull request to pick from, and work done right is work she'll mostly want.
+So choose what is right for ASPIS, and change its decision records where that needs it, with the reason in
+the commit. What she might say is a measure of the work, and nothing here waits for it.
+
 **Premise:** files persist, conversations don't. The repo is the memory. Every
 session starts cold and rebuilds context by reading, so nothing important lives
 only in a chat or a tool's memory.
