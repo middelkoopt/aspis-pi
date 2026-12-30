@@ -77,8 +77,8 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **What is left of the [two systems on a card](#two-systems-on-a-card):** ASPIS keeps an upgrade itself, a minimum
-   version, and a recovery system for real.
+1. **[ASPIS updates itself](#aspis-updates-itself),** in the order given there. Then a
+   [minimum version and a recovery system](#two-systems-on-a-card) for real.
 2. **A faster start still.** Of the 20 s the largest part is `unlock`'s, 7 s: how much of that is Argon2id, and how much
    the 288 MiB that it is lent, is to be measured first. Then the kernel's clearing of all RAM, 1.3 s.
 3. **A start on a charger,** with no computer at the cable, and the production build from the card.
@@ -95,10 +95,7 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 [As built](docs/rig.md#the-sd-card), the Pi's bootloader chooses, and each system is a whole `boot.img`: firmware, Trusted
 Firmware-A, loader, kernel and programs, under one signature. What isn't built:
 
-- **ASPIS keeps the system that it runs,** once the start has settled by its own rule (ADR 0082, rule 8: five minutes after
-  "boot complete"). It is one sector to write. But one program at a time has the disk open (`aspis.block`), which is
-  storage, so somebody has to be given that sector alone. It touches ASPIS's open decision on updates (D146), which for
-  its UEFI boot has the same two slots, and GRUB to choose.
+- **[ASPIS updates itself](#aspis-updates-itself),** and keeps the system that it runs once that works.
 - **A minimum version, against a rollback:** an attack by an older system that we signed and that has a known hole.
   Each system has a number, and our loader refuses to go on if its own is below the least that the board takes. That
   number goes up only after an upgrade is kept, or the old system couldn't come back.
@@ -113,6 +110,59 @@ Firmware-A, loader, kernel and programs, under one signature. What isn't built:
   ask for it. It should take a new system over the USB-C cable from the card's own `bench`, at some 1 MB/s, so that the
   production build needs neither `rpiboot` nor a hand at the card. A released one must not erase or show anything of
   the store.
+
+## ASPIS updates itself
+
+Agreed with the human on 2026-12-30. An update program writes a new system into the idle place while the node runs, has it
+started once, and makes it the normal one when it works. It goes into ASPIS as a proposed ADR (the next is 0107) that
+answers part of its open decision D146, for the Pi's table alone.
+
+**1. The card's driver splits the card,** so that storage and the update program both use it, each its own part.
+
+- **As it is:** `Disk` in `crates/driver/src/blk.rs` has one owner, one buffer, and two flags for writes that a failed disk
+  may have lost (`dirty`, `doubt`). `open` resets the disk and puts the last owner out. So a second client would end
+  storage's session, with its writes in doubt. And storage, which only wants its partition, may write the whole card.
+- **To be:** as many clients as the driver is made for, two on the Pi, each with its owner, buffer, flags and area. The
+  role of a grant says which one, as the console's does. `virtio-blk` stays with one client and the whole disk.
+- **The areas:** the driver finds the store's partition with `aspis-gpt`, the strict reader that storage and `unlock` use.
+  Storage writes that partition alone, and reads the partition table too. The update program reads and writes what is
+  between the table and the store. Nobody writes the table.
+- **`aspis.block` needs no change:** a write elsewhere is `out_of_range`.
+- **To take care of:** only the first `open` may reset the disk, or the second client's costs storage its writes. A reset
+  after a failure puts every client's writes since its last flush in doubt, not only those of the one who asked. A flush
+  is the whole card's, but clears only its caller's flag, which is the safe side. The tests are `crates/driver/tests/blk.rs`,
+  and QEMU's rows for storage have to pass unchanged.
+
+**2. The update program keeps a system that works.**
+
+- **"Works" is a rule of its own,** and not ADR 0082's "settled", which takes 500 s on the Pi (five times the longest
+  `liveness_ms`, `bootfb`'s 100 s) and answers another question. The start is complete, nothing has ended since, each
+  critical entry that is asked whether it answers has done so, and 30 s have passed: each is asked every 25 s at the least.
+- **Then it writes the choice,** one sector (`autoboot.txt`; `tools/card.py` and `bench/sd.c` have its place and its text), if
+  that is exactly as expected. It says in the log "on trial", and then "kept".
+- **Only a system on trial is kept,** and only a or b: after a failed trial the bootloader starts recovery with the trial's
+  flag still set (partition 1, `tryboot` 1).
+- **To decide: how it learns which system it is.** Our loader can read it in the firmware's device tree
+  (`/chosen/bootloader`: `partition`, `tryboot`). A new optional record of the boot information (ADR 0041), which the root
+  server hands on to this one entry, seems right.
+- **A system on trial must not change the store's format,** or the old one can't read it if the trial fails. There is one
+  format so far. The rule belongs in the ADR.
+
+**3. It takes a new system over the USB-C cable,** so that `tools/install.sh` needs neither `bench` nor `rpiboot`.
+
+- **It needs no trust in what it gets:** the bootloader checks the signature before it starts anything, and the normal
+  system is never written. It writes a partition's sectors as `tools/card.py` makes them, so it has no FAT code.
+- **The one-time start** can be the partition's number in the reset status, by `aspis.watchdog`'s `start_from`, as our loader
+  sets that back at each start. A wrong signature is walked past. *Untested:* a hang before our loader runs, which only a
+  power cut would end; the firmware's `tryboot` flag has no such hole, but nothing in ASPIS talks to the mailbox.
+- **To measure first:** the cable's speed through `usb-console`, which now has 2% of a core and sends 10 kB/s. Full speed
+  gives about 1 MB/s at the best, 17 s for a system.
+
+**4. Later over the network,** where only the way in changes. That needs a driver for the Pi's Ethernet, and first a decision
+on DMA.
+
+**Not taken:** a flag in the reset status by which the next start's loader writes the choice. It is less work, but a power
+cut before that start brings the old system back, and all of it would go once there is an update program.
 
 ## Decided against
 

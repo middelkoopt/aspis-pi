@@ -6,14 +6,15 @@ Where work stands on booting ASPIS on a Raspberry Pi 400 without UEFI.
 system ([how](docs/rig.md#the-sd-card)). An upgrade is tried once by `tools/install.sh`, and kept by `tools/install.sh keep`.
 All of this is the test build; the production build hasn't started from a card.
 
-**Two branches of ASPIS, neither pushed:** `usb-commands` in `aspis/`, on top of `rpi4-boot`, has the USB-C port as two serial
-ports, the console for programs, the unlock service, the watchdog with the panic region, and the picture on the screen.
-`sd-boot`, on top of that, in the worktree `build/aspis-sd`, has the faster start and the loader's `u`. The board runs
-`sd-boot`; build it with `ASPIS=build/aspis-sd tools/aspis.sh test`.
+**Two branches of ASPIS, neither pushed:** `usb-commands`, on top of `rpi4-boot`, has the USB-C port as two serial ports, the
+console for programs, the unlock service, the watchdog with the panic region, and the picture on the screen. `sd-boot`, on
+top of that, in the worktree `build/aspis-sd`, has the faster start and `reboot usb`, with `aspis.watchdog` 1.1, which isn't
+published. The board runs `sd-boot`; build it with `ASPIS=build/aspis-sd tools/aspis.sh test`.
 
-**ASPIS's whole suite has passed on `usb-commands`, in parts:** `lint`, `host4` and all of QEMU on `832beeb0`, and `host1` to
-`host3` since. The three commits after it change tests, lists of interfaces and the fuzz gate alone. `usb-requests` had
-1.10 CPU-hours without a finding. On `sd-boot` only the tests of the packages that it changes ran, and clippy on them.
+**ASPIS's whole suite runs on `sd-boot`** (`634272ef`) since 11:30, for some two hours: the fuzz replay and all four host
+shards have passed, and `lint` and QEMU's three are to come, in `build/suite/results.txt`. It runs in `aspis/`, which is
+detached at that commit for it: `git -C aspis checkout usb-commands` when it is over. `usb-requests` had 1.10 CPU-hours
+without a finding on `usb-commands`.
 
 **Not run:** a start on a charger, with no computer at the cable; whether a pasted passphrase leaves a copy in the memory
 of `unlock` or `usb-console`, which is only read and not searched for, as ADR 0097's test does in QEMU; ASPIS's CI with the
@@ -34,12 +35,13 @@ None.
    host before heavy work" to "Changing `main`", and "Writing conventions"; and what the item chosen below names.
 2. Report what you read, what you skipped and why, and what you take the task to be; wait for the human's go-ahead.
    They are learning ASPIS and the Pi's boot: say what each part is for.
-3. **The [steps](ROADMAP.md#steps) in their order.** Before `sd-boot` is done: `tools/suite.sh` runs on `aspis/` alone, so
-   the branch goes there first.
+3. **[ASPIS updates itself](ROADMAP.md#aspis-updates-itself), step 1:** the card's driver splits the card. The design is agreed.
+   Read `crates/driver/src/blk.rs`, `block.rs` and `sd.rs`, `programs/emmc2`, `crates/storage/src/disk.rs` and `start.rs`,
+   `programs/unlock`, and ADRs 0075, 0077 and 0082. Write the proposed ADR first, and show it to the human.
 
 The bench: the PiUART and the Pi 400 on the USB hub, the Mac on its charger, and a screen on the Pi 400. **Card 1 is
 in its slot, and it runs ASPIS's test build from there.** `tools/run.sh` and `tools/install.sh` work with it in.
 `tools/usb.py` types at its two ports. The EEPROM
 keeps the store's passphrase ([how](docs/rig.md#a-passphrase-in-the-eeprom)). **The board refuses anything unsigned:**
 before another use of it, flash the plain bootloader ([how](docs/rig.md#signed-boot)). Card 1's store is for
-tests alone, with the passphrase `bench otter violin candle`. Card 4, with `bench`, is out. The Zero is off.
+tests alone, with the passphrase `bench otter violin candle`. Card 4, with `bench`, is out, and free to be erased. The Zero is off.
