@@ -117,7 +117,7 @@ Agreed with the human on 2026-12-30. An update program writes a new system into 
 started once, and makes it the normal one when it works. It goes into ASPIS as a proposed ADR (the next is 0107) that
 answers part of its open decision D146, for the Pi's table alone.
 
-**1. The card's driver splits the card,** so that storage and the update program both use it, each its own part.
+**1. The card's driver splits the card** (done, on the branch `self-update`), so that storage and the update program both use it, each its own part.
 
 - **As it is:** `Disk` in `crates/driver/src/blk.rs` has one owner, one buffer, and two flags for writes that a failed disk
   may have lost (`dirty`, `doubt`). `open` resets the disk and puts the last owner out. So a second client would end

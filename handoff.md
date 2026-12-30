@@ -14,8 +14,10 @@ published. The board runs `sd-boot`; build it with `ASPIS=build/aspis-sd tools/a
 **ASPIS's whole suite passed on `sd-boot`** (`634272ef`) on 2026-12-30, all eleven parts. `usb-requests` had 1.10 CPU-hours
 without a finding on `usb-commands`.
 
-**In progress on the branch `self-update`,** in the same worktree: a proposed ADR 0107, which the human agreed to, and step 1
-of [ASPIS updates itself](ROADMAP.md#aspis-updates-itself), the split of the card. Neither is committed yet.
+**On the branch `self-update`,** in the same worktree and on top of `sd-boot`: the proposed ADR 0107, which the human agreed
+to, and step 1 of [ASPIS updates itself](ROADMAP.md#aspis-updates-itself), the split of the card. It ran on the board as a
+one-time start, with storage and the driver restarted, and `host3`, `lint` and the 34 rows of QEMU with disks, storage and
+faults passed. The rest of the suite is due once step 2 is done. Step 2, the update program, is being built.
 
 **Not run:** a start on a charger, with no computer at the cable; whether a pasted passphrase leaves a copy in the memory
 of `unlock` or `usb-console`, which is only read and not searched for, as ADR 0097's test does in QEMU; ASPIS's CI with the
@@ -36,7 +38,7 @@ None.
    host before heavy work" to "Changing `main`", and "Writing conventions"; and what the item chosen below names.
 2. Report what you read, what you skipped and why, and what you take the task to be; wait for the human's go-ahead.
    They are learning ASPIS and the Pi's boot: say what each part is for.
-3. **[ASPIS updates itself](ROADMAP.md#aspis-updates-itself), step 1:** the card's driver splits the card. The design is agreed.
+3. **[ASPIS updates itself](ROADMAP.md#aspis-updates-itself), step 2:** the update program that keeps a system. The design is agreed.
    Read `crates/driver/src/blk.rs`, `block.rs` and `sd.rs`, `programs/emmc2`, `crates/storage/src/disk.rs` and `start.rs`,
    `programs/unlock`, and ADRs 0075, 0077 and 0082. The proposed ADR 0107 is written; its build
    plan is in its rules 1 to 5, and check 44 waits for the update program.
