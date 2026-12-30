@@ -11,10 +11,11 @@ console for programs, the unlock service, the watchdog with the panic region, an
 top of that, in the worktree `build/aspis-sd`, has the faster start and `reboot usb`, with `aspis.watchdog` 1.1, which isn't
 published. The board runs `sd-boot`; build it with `ASPIS=build/aspis-sd tools/aspis.sh test`.
 
-**ASPIS's whole suite runs on `sd-boot`** (`634272ef`) since 11:30, for some two hours: the fuzz replay and all four host
-shards have passed, and `lint` and QEMU's three are to come, in `build/suite/results.txt`. It runs in `aspis/`, which is
-detached at that commit for it: `git -C aspis checkout usb-commands` when it is over. `usb-requests` had 1.10 CPU-hours
+**ASPIS's whole suite passed on `sd-boot`** (`634272ef`) on 2026-12-30, all eleven parts. `usb-requests` had 1.10 CPU-hours
 without a finding on `usb-commands`.
+
+**In progress on the branch `self-update`,** in the same worktree: a proposed ADR 0107, which the human agreed to, and step 1
+of [ASPIS updates itself](ROADMAP.md#aspis-updates-itself), the split of the card. Neither is committed yet.
 
 **Not run:** a start on a charger, with no computer at the cable; whether a pasted passphrase leaves a copy in the memory
 of `unlock` or `usb-console`, which is only read and not searched for, as ADR 0097's test does in QEMU; ASPIS's CI with the
@@ -37,7 +38,8 @@ None.
    They are learning ASPIS and the Pi's boot: say what each part is for.
 3. **[ASPIS updates itself](ROADMAP.md#aspis-updates-itself), step 1:** the card's driver splits the card. The design is agreed.
    Read `crates/driver/src/blk.rs`, `block.rs` and `sd.rs`, `programs/emmc2`, `crates/storage/src/disk.rs` and `start.rs`,
-   `programs/unlock`, and ADRs 0075, 0077 and 0082. Write the proposed ADR first, and show it to the human.
+   `programs/unlock`, and ADRs 0075, 0077 and 0082. The proposed ADR 0107 is written; its build
+   plan is in its rules 1 to 5, and check 44 waits for the update program.
 
 The bench: the PiUART and the Pi 400 on the USB hub, the Mac on its charger, and a screen on the Pi 400. **Card 1 is
 in its slot, and it runs ASPIS's test build from there.** `tools/run.sh` and `tools/install.sh` work with it in.
