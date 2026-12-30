@@ -30,7 +30,7 @@ The cable that powers the Pi 400 is one or two serial ports too, once a program 
 | [`bench`](#bench) | `/dev/cu.usbmodemaspisbench1` | does what it does on the PiUART |
 | ASPIS's test build: [the log](aspis.md#the-log-in-the-test-build-alone) | `/dev/cu.usbmodemaspis1` | is a command for ASPIS's monitor |
 | ASPIS's test build: [the console](aspis.md#the-console) | `/dev/cu.usbmodemaspis3` | goes to the program there, such as the passphrase |
-| ASPIS's production build: the console | `/dev/cu.usbmodemaspis1` | the same. *Not tried* |
+| ASPIS's production build: the console | `/dev/cu.usbmodemaspis1` | the same |
 
 ```bash
 tio /dev/cu.usbmodemaspis1     # leave with Ctrl-t, q
