@@ -160,7 +160,8 @@ tools/usb.py console 'Passphrase: ' 'bench otter violin candle' 'storage starts'
 | `help` | lists all commands (`crates/boot/src/command.rs`) |
 | `entries` | shows each program's state |
 | `restart <entry>` | ends a program and starts it again |
-| `reboot` | shuts down in order, and resets the board, which then waits on USB |
+| `reboot` | shuts down in order, and resets the board |
+| `reboot usb` | the same, and the board [waits on USB](rig.md#loading) then, whatever card it has |
 
 - **`reboot` closes the store:** storage finishes its volume, the memory with keys is cleared, and the next boot
   mounts the same generation, with nothing to replay. From the command to the next "boot complete" is 21 s from the card.

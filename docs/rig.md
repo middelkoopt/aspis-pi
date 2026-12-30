@@ -56,17 +56,15 @@ Or in one step, with a deadline: `tools/run.sh build/bench 'bench 2:'` resets, l
 text and prints what was said. It needs the console running.
 
 **[`tools/to-usb.sh`](../tools/to-usb.sh) brings the board back to waiting on USB,** also with a card in that it starts
-from, in 12 s. `tools/run.sh` and `tools/install.sh` begin with it. What it uses:
+from. `tools/run.sh` and `tools/install.sh` begin with it. It types one of two things:
 
-- **The number 62 in the reset status** (`PM_RSTS`, `0xfe100020`), where the bootloader looks for the partition to start
-  from. There is none of that number, but our EEPROM's settings answer it with a start over USB (`[partition=62]`).
-  A reset leaves the number alone.
-- **`u` typed at `bench`** leaves it there and calls Trusted Firmware-A's `SYSTEM_RESET`. `r` is the same with 0, for a
-  start as usual.
-- **`u` typed at the loader of [ASPIS's test build](aspis.md#the-test-build)** does the same. It hears it for 0.25 s, at
-  each start, so the script types it many times. The serial port has room for 16 octets, and what comes while the
-  firmware has it at another speed is garbled, so the loader begins with an empty one.
-- **`reboot` and Enter at ASPIS's test build** shuts down in order, in 1.3 s, and gets it to the loader.
+- **`reboot usb` at [ASPIS's test build](aspis.md#the-test-build),** which shuts down in order: 5 s until the board waits.
+- **`u` at `bench`.** `r` there is a start as usual.
+
+**Both leave the number 62 in the reset status** (`PM_RSTS`, `0xfe100020`), where the bootloader looks for the partition
+to start from, and which a reset leaves alone. There is no such partition, but our EEPROM's settings answer it with a
+start over USB (`[partition=62]`). In ASPIS the watchdog's driver has that register. Our loader and `bench` set it back
+when they start, so it counts once.
 
 **Two more things reset it:**
 
