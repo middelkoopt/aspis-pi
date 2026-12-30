@@ -10,7 +10,7 @@ Planned, not built. Facts marked *untested* come from documentation or source on
 - **`bl31.bin`** is Trusted Firmware-A, unmodified. ASPIS starts cores and resets only through
   PSCI (its ADR 0052), which the Pi's default armstub doesn't offer.
 - **The loader** is ours, `boot/rpi4` in ASPIS's tree ([as built](docs/aspis.md#our-loader)). Of what
-  the UEFI stub does it leaves out the kernel's symbols, a seed and a screen, each of
+  the UEFI stub does it leaves out the kernel's symbols and a seed, each of
   which the kernel or the root server goes on without.
 - **The device tree:** ASPIS refuses a UART or interrupt controller under `/soc`, where the Pi
   has both. The loader passes a small tree of its own until the kernel reads `ranges`.
@@ -88,7 +88,7 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
    it, and that the reserved memory the loader sees (`0x7d` bytes, the settings' size) is their copy (`blconfig`).
 4. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
    something that keeps ASPIS writing first, which nothing in the Pi's image does.
-5. **Later:** screen, keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for
+5. **Later:** keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for
    speed when there is work ([why](docs/aspis.md#its-clocks-drop-after-a-minute)); ASPIS has power
    management open as D164. Until then the Pi runs slowly, which spares the Mac's battery.
 

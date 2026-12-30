@@ -60,6 +60,10 @@ board.
   if the answer says that it has power ([why](#the-usb-c-ports-controller)). If no answer comes within a second it
   doesn't enter the kernel, in a production build too: a late answer would be written over memory that the kernel
   has given to somebody else.
+- **It has the firmware make a picture as large as the screen's,** and tells the kernel where its memory is
+  (`mailbox.rs`). The kernel's console draws its own messages there, never a server's, so the screen stands still once
+  the root server runs. `bootfb` then has it for whoever wants to draw. On 2026-12-29: 1920 x 1080 at `0x3e3cf000`, in
+  the VideoCore's memory. *Not tried: no screen, a screen plugged in later. The colors aren't confirmed by eye.*
 - **The kernel's arguments are fixed when it is built,** from `ASPIS_COMMAND_LINE`, and none without it. So the
   signature of `boot.img` covers them. It prints them if there are any.
 
@@ -116,7 +120,7 @@ first line:
 | 1.7 | `watchdog` runs, and is armed |
 | 2.3 | `usb-console` runs, in the test build |
 | 2.9 | **the entropy gate opens** |
-| 32 | `bootfb` runs, without a screen, after waiting for QEMU's PCIe and random number drivers |
+| 32 | `bootfb` runs, after waiting for QEMU's PCIe and random number drivers |
 | 32-35 | **storage mounts its volume,** which it formats first if it is new; `names` and `time` run |
 | 55 | the IP server and the two that need it aren't started, for want of `virtio-net`; "boot complete: 7 entries" |
 
@@ -206,8 +210,8 @@ and takes the monitor's commands there:
 - **Another card in the slot isn't written.** The driver ends if the card's identity changes, and storage
   uses no disk with another serial number than it had at first.
 - **A card that is gone when storage wants it ends the boot:** the driver starts four times, says each time
-  that there is no card, and is critical. The node then stays as it is until somebody cuts its power. It
-  would restart by itself, and with the card gone it does so until its count says stop.
+  that there is no card, and is critical. The node then restarts, until its count of boots that went wrong
+  says stop. *Not tried since the loader gives it that count.*
 - **A card that is out while nobody uses it isn't noticed.**
 
 *Not tried on the board: a card that is taken out during a write.*

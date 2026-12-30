@@ -34,6 +34,7 @@ kernel=program.bin
 enable_uart=1
 uart_2ndstage=1
 dtoverlay=disable-bt
+disable_overscan=1
 CFG
 if [ -n "$initfs" ]; then
 	cp "$initfs" "$files/initfs.img"

@@ -4,8 +4,9 @@ Where work stands on booting ASPIS on a Raspberry Pi 400 without UEFI.
 ## Status (2026-12-29)
 **The USB-C cable is a console** in the test build ([how](docs/aspis.md#the-usb-console)): the log, and the boot monitor's
 commands, `reboot` among them. **An ASPIS that hangs or panics resets the board, and the next boot has the report**
-([how](docs/aspis.md#when-aspis-hangs-or-panics)). Both are tried on the board, and are four commits on the branch
-`usb-commands` in `aspis/`, `d5e0d117` to `d84f77d0`, on top of `rpi4-boot`. In QEMU the rows `typist`, `monitor`,
+([how](docs/aspis.md#when-aspis-hangs-or-panics)). Both are tried on the board, and are on the branch `usb-commands`
+in `aspis/`, `d5e0d117` to `d84f77d0`, on top of `rpi4-boot`. **The kernel's console is on the screen** too (`62252401`);
+whether its colors are right somebody has to look. In QEMU the rows `typist`, `monitor`,
 `devices-a72-v2`, `panic` and `hung-kernel` passed. **Owed:** the CPU-hour of the fuzz target `usb-requests`, whose code
 changed; it comes after the second port, which changes it again.
 
@@ -37,9 +38,8 @@ None.
    host before heavy work" to "Changing `main`", and "Writing conventions"; and what the item chosen below names.
 2. Report what you read, what you skipped and why, and what you take the task to be; wait for the human's go-ahead.
    They are learning ASPIS and the Pi's boot: say what each part is for.
-3. **ASPIS's whole suite,** on the last commit of `rpi4-boot`, some night when the human says so: [`tools/suite.sh`](tools/suite.sh), just
-   under two hours, without the Pi, and with no edits in `aspis/` meanwhile. It stops below 8 GB free;
-   39 GB were on 2026-12-29, with `aspis/target` only partly built (it was 51 GB with the fuzz gate's), so look first.
+3. **ASPIS's whole suite** was started on `62252401` on 2026-12-29 at about 22:45, with [`tools/suite.sh`](tools/suite.sh):
+   `build/suite/results.txt` says how it went. Nothing in `aspis/` may change while it runs, just under two hours.
 4. **The [steps](ROADMAP.md#steps) in their order,** which the human agreed to on 2026-12-29, for the night too:
    Commands over USB and the watchdog are done; the roadmap begins with what comes next.
    - **Free to do:** erase the SD card, flash the EEPROM, commit locally on a branch of its own in `aspis/`, use agents
