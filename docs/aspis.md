@@ -3,7 +3,7 @@
 What a loader must know, read from ASPIS's source at `5779efe`, and the loader we have. Paths are in
 `aspis/`, our clone; ADRs are its decision records, `docs/decisions/`.
 
-> Last verified: 2026-12-28; the test build 2026-12-29
+> Last verified: 2026-12-28; both builds on the board 2026-12-29
 
 ## What it is
 
