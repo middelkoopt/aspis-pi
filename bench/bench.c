@@ -58,25 +58,41 @@ static uint32_t sd_wanted; // the key
 
 // The power management's reset status, whose bits 0, 2, 4, 6, 8 and 10 tell the bootloader a partition. 62 is
 // none: our bootloader's settings (tools/eeprom.sh) then start over USB, though a card is there that boots.
+// They stay over a reset, so what starts has to clear them.
 #define RSTS REG(0xfe100020)
 #define RSTS_PARTITION 0x555u
-#define RSTS_USB 0x554u
+#define RSTS_USB 62u
 #define PM_PASSWORD 0x5a000000u
 
-// Serves a key: r resets, u too, but to wait on USB, s asks for a look at the SD card, E for its erasure, P for
-// its partition and W for the system that came with bench; all is echoed.
+static void next_partition(uint32_t n) {
+	uint32_t bits = 0;
+	for (uint32_t i = 0; i < 6; i++)
+		bits |= (n >> i & 1) << 2 * i;
+	RSTS = PM_PASSWORD | (RSTS & 0xffffffu & ~RSTS_PARTITION) | bits;
+}
+
+// Serves a key: r resets, u too, but to wait on USB, a digit to start from that partition, and t with the
+// firmware's flag that has the bootloader try the other system once. s asks for a look at the SD card, E for its erasure, P for
+// its partition, W for the system that came with bench, and N for the other system as the normal one; all is
+// echoed.
 static void typed(uint32_t c) {
 	puts_("typed 0x");
 	hex(c);
-	if (c == 'r' || c == 'u') {
-		RSTS = PM_PASSWORD | (RSTS & 0xffffffu & ~RSTS_PARTITION) | (c == 'u' ? RSTS_USB : 0);
+	if (c == 'r' || c == 'u' || c == 't' || (c >= '1' && c <= '9')) {
+		next_partition(c == 'u' ? RSTS_USB : c <= '9' ? c - '0' : 0);
+		if (c == 't') { // SET_REBOOT_FLAGS, bit 0, as Linux does for "tryboot", and NOTIFY_REBOOT
+			puts_(" flag 0x");
+			hex(firmware(0x00038064, 1, 0));
+			puts_(", told 0x");
+			hex(firmware(0x00030048, 0, 0));
+		}
 		puts_(": SYSTEM_RESET\n");
 		drain();
 		usb_stop();
 		psci(0x84000009, 0, 0, 0);
 		puts_("SYSTEM_RESET came back");
 	}
-	if (c == 's' || c == 'E' || c == 'P' || c == 'W')
+	if (c == 's' || c == 'E' || c == 'P' || c == 'W' || c == 'N')
 		sd_wanted = c;
 	puts_("\n");
 }
@@ -108,9 +124,9 @@ static int same(const char *a, const char *b) {
 	return *a == *b;
 }
 
-// Prints the properties of the root's child `name` in the device tree at `dtb`: text as text,
-// anything else as hex words.
-static void show_node(uint64_t dtb, const char *name) {
+// Prints the properties of the node `name` in the device tree at `dtb`, which is `level` below the root: text as
+// text, anything else as hex words.
+static void show_node(uint64_t dtb, const char *name, int level) {
 	if (be32(dtb) != 0xd00dfeed) {
 		puts_("no device tree\n");
 		return;
@@ -122,7 +138,7 @@ static void show_node(uint64_t dtb, const char *name) {
 		at += 4;
 		if (token == 1) { // FDT_BEGIN_NODE
 			const char *node = (const char *)at;
-			if (++depth == 2 && same(node, name)) {
+			if (++depth == level + 1 && same(node, name)) {
 				in = found = 1;
 				puts_("/");
 				puts_(name);
@@ -132,12 +148,12 @@ static void show_node(uint64_t dtb, const char *name) {
 				;
 			at = (at + 3) & ~3ull;
 		} else if (token == 2) { // FDT_END_NODE
-			if (--depth == 1)
+			if (--depth == level)
 				in = 0;
 		} else if (token == 3) { // FDT_PROP
 			uint32_t len = be32(at);
 			const char *value = (const char *)at + 8;
-			if (in && depth == 2) {
+			if (in && depth == level + 1) {
 				puts_("  ");
 				puts_((const char *)strings + be32(at + 4));
 				puts_(" =");
@@ -222,12 +238,15 @@ void bench(uint64_t dtb) {
 	REG(UART + 0x28) = 3;
 	REG(UART + 0x2c) = 3 << 5 | 1 << 4;         // LCRH: 8n1, FIFOs
 	REG(UART + 0x30) = 1 << 9 | 1 << 8 | 1;     // CR: receive, transmit, on
-	puts_("aspis-pi bench: type r to reset, u to do so and wait on USB, s to look at the SD card, E to erase it, "
-		"P to give a blank one ASPIS's partition, W to write the system that came with this\n");
+	puts_("aspis-pi bench: type r to reset, u to do so and wait on USB, 1 to 9 to start from that partition, t to try the "
+		"other system once, s to look at the SD card, E to erase it, "
+		"P to give a blank one ASPIS's partition, W to write the system that came with this, N to make the other system the normal one\n");
 	puts_("reset status 0x");
 	hex(RSTS);
 	puts_("\n");
-	show_node(dtb, "psci");
+	next_partition(0); // so that whatever goes wrong now is followed by a start as usual
+	show_node(dtb, "psci", 1);
+	show_node(dtb, "bootloader", 2);
 	start_second();
 	usb_start();
 	for (uint64_t n = 0;; n++) {
@@ -250,6 +269,8 @@ void bench(uint64_t dtb) {
 			sd_partition();
 		if (sd_wanted == 'W')
 			sd_install();
+		if (sd_wanted == 'N')
+			sd_swap();
 		sd_wanted = 0;
 	}
 }

@@ -77,7 +77,8 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **[Two systems on a card](#two-systems-on-a-card),** for upgrades that can't leave the Pi without one that starts.
+1. **What is left of the [two systems on a card](#two-systems-on-a-card):** ASPIS keeps an upgrade itself, a minimum
+   version, and a recovery system for real.
 2. **A faster start still.** Of the 20 s the largest part is `unlock`'s, 7 s: how much of that is Argon2id, and how much
    the 288 MiB that it is lent, is to be measured first. Then the kernel's clearing of all RAM, 1.3 s.
 3. **A start on a charger,** with no computer at the cable, and the production build from the card.
@@ -91,24 +92,32 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Two systems on a card
 
-An upgrade is written beside the system that runs, and tried once; if it doesn't come up, the old one starts again. ASPIS
-plans this for its UEFI boot, with two slots, `a` and `b`, that each have a kernel and the initial image that belongs to it
-(ADR 0035, rule 6). How a slot is chosen and how a failed start falls back is open there (D146, for its chunk C79).
+[As built](docs/rig.md#the-sd-card), the Pi's bootloader chooses, and each system is a whole `boot.img`: firmware, Trusted
+Firmware-A, loader, kernel and programs, under one signature. What isn't built:
 
-| Layer | Has | Who chooses |
-| --- | --- | --- |
-| The boot code, which rarely changes | Pi firmware, Trusted Firmware-A, a small loader | the Pi's bootloader, by its one-time `tryboot` |
-| The system | kernel and initial image | our loader |
-
-- **For it:** the rules are ASPIS's own and may serve its UEFI boot too, and the system's signature needn't be the Pi's
-  RSA-2048.
-- **Against it:** our loader has to read files from the card and check a signature, which the firmware does now.
-- **The loader may never have to write:** ASPIS already counts the starts that went wrong, in RAM that a reset leaves alone
-  ([how](docs/aspis.md#when-aspis-hangs-or-panics)).
-- **The bootloader in our EEPROM** (2026-10-30) doesn't go on to the second partition when the first one's `boot.img` fails;
-  the release of 2026-11-17 does, by its notes. *Untested.*
+- **ASPIS keeps the system that it runs,** once the start has settled by its own rule (ADR 0082, rule 8: five minutes after
+  "boot complete"). It is one sector to write. But one program at a time has the disk open (`aspis.block`), which is
+  storage, so somebody has to be given that sector alone. It touches ASPIS's open decision on updates (D146), which for
+  its UEFI boot has the same two slots, and GRUB to choose.
+- **A minimum version, against a rollback:** an attack by an older system that we signed and that has a known hole.
+  Each system has a number, and our loader refuses to go on if its own is below the least that the board takes. That
+  number goes up only after an upgrade is kept, or the old system couldn't come back.
+  - *In the EEPROM's settings,* where the loader reads the passphrase already. It can be undone: whoever has the board can
+    flash older settings, which on a locked board are signed too, but by us, and still good.
+  - *In OTP,* which only goes up: the chip has eight words of 32 bits for the customer, and each bit is one step. The
+    loader reads them through the firmware's mailbox. Raspberry Pi has the same for its own bootloader (`program_arb`,
+    eight steps). **Not on this board.** The loader would take the higher of the two numbers.
+  - It has to be in the first system that is released: an older one without the check would still start.
+- **A recovery system for real.** The bootloader starts partition 1 already when neither system can start. To come:
+  ASPIS asks for it after its third start in a row that went wrong, where it now only stops restarting, and a person can
+  ask for it. It should take a new system over the USB-C cable from the card's own `bench`, at some 1 MB/s, so that the
+  production build needs neither `rpiboot` nor a hand at the card. A released one must not erase or show anything of
+  the store.
 
 ## Decided against
 
+- **A choice between two systems in our own loader:** it would have to read files and check signatures, in the part that
+  all else trusts, and gains nothing: the Pi's RSA-2048 signature is over the loader itself, and ASPIS's UEFI boot leaves
+  the choice to GRUB.
 - **QEMU's `raspi4b` machine:** its accuracy is doubtful, and the real board is the target.
   Logic that needs no hardware gets ordinary host tests.

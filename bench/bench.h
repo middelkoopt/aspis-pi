@@ -7,6 +7,9 @@ void put(char c);
 void puts_(const char *s);
 void hex(uint64_t v);
 
+// Asks the Pi's firmware for a property with two words. Its answer's second word, or ~0 if there is none.
+uint32_t firmware(uint32_t tag, uint32_t first, uint32_t second);
+
 // Makes the USB-C port a serial port too, which says and hears what the other does. It says why if it can't,
 // and then the rest do nothing.
 void usb_start(void);
@@ -25,9 +28,11 @@ void sd_probe(void);
 void sd_erase(void);
 // Gives a blank card a partition for ASPIS's store. Refuses one that isn't blank at both ends.
 void sd_partition(void);
-// Writes the system that came with bench into the bootloader's partition, and reads it back. Refuses a card
-// without one.
+// Writes what came with bench into the card's boot area, and its partition table if that came too, and reads it
+// all back. Refuses a card without ASPIS's store behind such an area, and a table that would move the store.
 void sd_install(void);
+// Makes the other one of the card's two systems the normal one.
+void sd_swap(void);
 
 // Whether sector `n` is part of the partition table of a card of `sectors`. Never, if it is too small.
 int gpt_has(uint32_t sectors, uint32_t n);

@@ -22,12 +22,17 @@ n=0
 until heard 'Boot mode: RPIBOOT'; do
 	n=$((n + 1))
 	[ $n -le 600 ] || { echo "the board doesn't wait on USB: replug it without its SD card" >&2; exit 1; }
-	# The loader takes a quarter of a second, and hears what was typed since Trusted Firmware-A began. So this
-	# types from before that on.
-	if heard 'rsa-verify pass' && ! heard 'starting again, to wait on USB'; then
-		! heard 'entering it' || { echo "the loader didn't hear it in time" >&2; exit 1; }
-		for i in 1 2 3 4; do tmux send-keys -t pi400 u; sleep 0.03; done
-	else
-		sleep 0.1
+	# The loader hears what is typed in its quarter of a second, and forgets what came before. It begins 1.6 s after
+	# this line, so this types through all of that, and looks afterwards.
+	if heard 'Starting start4'; then
+		i=0
+		while [ $i -lt 80 ]; do
+			tmux send-keys -t pi400 u
+			sleep 0.02
+			i=$((i + 1))
+		done
+		heard 'starting again, to wait on USB' || { echo "the loader didn't hear it in time" >&2; exit 1; }
+		while ! heard 'Boot mode: RPIBOOT' && [ $n -le 600 ]; do sleep 0.1; n=$((n + 1)); done
 	fi
+	sleep 0.05
 done

@@ -2,9 +2,9 @@
 Where work stands on booting ASPIS on a Raspberry Pi 400 without UEFI.
 
 ## Status (2026-12-30)
-**The Pi 400 starts ASPIS from its SD card in 20 s,** with no computer's help ([how](docs/rig.md#the-sd-card)): signed, its
-store opened by the passphrase in the EEPROM. A new system gets onto that card without hands, by `tools/install.sh`. All
-of this is the test build; the production build hasn't started from a card.
+**The Pi 400 starts ASPIS from its SD card in 20 s,** with no computer's help, and the card has two systems and a recovery
+system ([how](docs/rig.md#the-sd-card)). An upgrade is tried once by `tools/install.sh`, and kept by `tools/install.sh keep`.
+All of this is the test build; the production build hasn't started from a card.
 
 **Two branches of ASPIS, neither pushed:** `usb-commands` in `aspis/`, on top of `rpi4-boot`, has the USB-C port as two serial
 ports, the console for programs, the unlock service, the watchdog with the panic region, and the picture on the screen.

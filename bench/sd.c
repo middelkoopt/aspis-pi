@@ -3,7 +3,8 @@
 // itself, as ASPIS's driver is to (no DMA). That only reads: command() refuses every command that isn't
 // on its list. Three may write: sd_erase(), and nothing but zeros, over the two ends of the card;
 // sd_partition(), and nothing but a partition table, on a card whose two ends are zeros; and sd_install(),
-// and nothing but what came with bench, into the partition for the bootloader of a card that has one.
+// and nothing but what came with bench, into the area for the bootloader of a card that has one, and a
+// partition table that leaves the store where it is.
 //
 // The controller is an "SD Host Controller" 3.0 (SD Association, Part A2), the card is started as the
 // Physical Layer Specification says (Part 1, 4.2.3). What is this chip's own, from Raspberry Pi's
@@ -64,7 +65,7 @@ static uint32_t rca;    // the card's address, in the upper half
 static uint32_t card;   // how many sectors it has, or 0
 static int erasing;     // whether zeros may be written
 static int partitioning; // whether a partition table may be written
-static int installing;   // whether the bootloader's partition may be written
+static int installing;   // whether the boot area and the partition table may be written
 static uint32_t failure; // STATUS of the last command that failed
 static int watch_interrupt;
 static uint32_t pending[GIC_WORDS]; // at the end of the command that is watched
@@ -668,34 +669,89 @@ void sd_partition(void) {
 	puts_(partition() ? "sd partition: done\n" : "sd partition: stopped\n");
 }
 
-// What tools/card.py puts into bench's boot.img, and the firmware then into RAM: a sector with the name below
-// and the count of the sectors that follow it, which are the front of the bootloader's partition.
+// What tools/card.py puts into bench's boot.img, and the firmware then into RAM: a sector with the name below, the
+// count of the pieces, and for each its first sector on the card and how many; then the pieces. A piece at sector 0
+// is a system, for whichever of the two partitions isn't the normal one.
 #define SYSTEM 0x8000000u
-#define SYSTEM_MOST (160u << 11) // a boot.img has 180 MB at most
-// The partition, as tools/card.py lays it out.
+#define PIECES 32u
+#define SYSTEM_MOST (160u << 11) // sectors: a boot.img has 180 MB at most
+// The boot area, in which the bootloader's partitions are, as tools/card.py lays it out. The store is behind it.
 #define BOOT_FIRST 2048u
 #define BOOT_LAST (BOOT_FIRST + (512u << 11) - 1)
+#define TABLE 33u // sectors of a partition table with its entries, at each end of the card
+#define STORE_ENTRY 128u // in the first sector of the entries: the second one
 
-// Whether the card's first partition is the bootloader's, by the kind, the place and the size.
-static int has_boot_partition(void) {
-	static const uint32_t kind[4] = {0xc12a7328, 0x11d2f81f, 0xa0004bba, 0x3bc93ec9};
+// The two systems' partitions, and autoboot.txt, which says which one is the normal one: 2 or 3, as the bootloader
+// counts them. It is one sector, and has this text at first, then the number, more text, and the other number.
+#define SYSTEM_A (65u << 11)
+#define SYSTEM_B (289u << 11)
+#define SYSTEM_SECTORS (224u << 11)
+#define CHOICE 4099u
+#define CHOICE_NORMAL 35u
+#define CHOICE_OTHER 62u
+
+static const volatile uint32_t *const system = (const volatile uint32_t *)(uintptr_t)SYSTEM;
+
+// Whether a piece is one of the two copies of the partition table, whole.
+static int is_table(uint32_t first, uint32_t count) {
+	return count == TABLE && (first == 1 || first == card - TABLE);
+}
+
+// Whether the card has ASPIS's store right behind the boot area, as the second entry of its partition table.
+// Its first sector of entries is in `buffer` then.
+static int has_store(void) {
+	static const uint32_t kind[4] = {0xa591b5ed, 0x4b8d951b, 0x6a9231b6, 0xeae48112};
 	uint64_t copying = 0, sum = 0;
 	if (!sectors(1, 1, &copying, &sum) || le32(0) != 0x20494645 || le32(4) != 0x54524150 || le32(72) != 2) // EFI PART
 		return 0;
 	if (!sectors(2, 1, &copying, &sum))
 		return 0;
 	for (uint32_t i = 0; i < 4; i++)
-		if (le32(4 * i) != kind[i])
+		if (le32(STORE_ENTRY + 4 * i) != kind[i])
 			return 0;
-	return le32(32) == BOOT_FIRST && !le32(36) && le32(40) == BOOT_LAST && !le32(44);
+	return le32(STORE_ENTRY + 32) == BOOT_LAST + 1 && !le32(STORE_ENTRY + 36);
 }
 
-// Writes `count` sectors from RAM into the partition, and waits until the card has them.
-static int install_some(uint32_t first, uint32_t count, const volatile uint32_t *from) {
-	if (first < BOOT_FIRST || first + count - 1 > BOOT_LAST) {
-		puts_("  refused: a place outside the bootloader's partition\n");
+// The number of the normal system, with autoboot.txt in `buffer`, or 0 if that isn't as tools/card.py makes it.
+static uint32_t normal(void) {
+	static const char text[] = "[all]\ntryboot_a_b=1\nboot_partition=?\n[tryboot]\nboot_partition=?\n";
+	uint64_t copying = 0, sum = 0;
+	if (!sectors(CHOICE, 1, &copying, &sum))
 		return 0;
+	for (uint32_t i = 0; i < sizeof(text) - 1; i++)
+		if (text[i] != '?' && octet(i) != (uint8_t)text[i])
+			return 0;
+	uint32_t is = octet(CHOICE_NORMAL) - '0', other = octet(CHOICE_OTHER) - '0';
+	return (is == 2 || is == 3) && other == 5 - is ? is : 0;
+}
+
+// Whether all pieces may be written: into the boot area, or a table that has the store as the card has it.
+static int is_allowed(uint32_t pieces, uint32_t idle) {
+	const volatile uint32_t *from = system + 128;
+	uint32_t total = 0;
+	for (uint32_t p = 0; p < pieces; p++) {
+		uint32_t first = system[3 + 2 * p], count = system[4 + 2 * p];
+		if (!count || count > SYSTEM_MOST || (total += count) > SYSTEM_MOST)
+			return 0;
+		if (!first) {
+			if (!idle || count > SYSTEM_SECTORS)
+				return 0;
+		} else if (is_table(first, count)) {
+			// At the front the header is first, and at the back the entries are.
+			const volatile uint32_t *entries = from + (first == 1 ? 128 : 0);
+			for (uint32_t i = STORE_ENTRY / 4; i < STORE_ENTRY / 4 + 32; i++)
+				if (entries[i] != buffer[i])
+					return 0;
+		} else if (first < BOOT_FIRST || first > BOOT_LAST || count > BOOT_LAST - first + 1) {
+			return 0;
+		}
+		from += 128ull * count;
 	}
+	return 1;
+}
+
+// Writes `count` sectors from RAM, and waits until the card has them.
+static int install_some(uint32_t first, uint32_t count, const volatile uint32_t *from) {
 	if (!command(25, first, R1 | DATA_TOO, MANY_OUT, count, 512))
 		return 0;
 	while (count--) {
@@ -733,54 +789,92 @@ static int is_installed(uint32_t first, uint32_t count, const volatile uint32_t 
 	return !other;
 }
 
-static int install(void) {
-	const volatile uint32_t *system = (const volatile uint32_t *)(uintptr_t)SYSTEM;
-	static const char name[8] = {'A', 'S', 'P', 'I', 'S', 'C', 'R', 'D'};
-	for (uint32_t i = 0; i < 8; i++)
-		if ((system[i / 4] >> 8 * (i % 4) & 0xff) != (uint8_t)name[i]) {
-			puts_("  this bench came without a system: tools/card.py makes one that has it\n");
+// Does one of the two with a piece, 256 KiB at a time.
+static int each(int (*does)(uint32_t, uint32_t, const volatile uint32_t *), uint32_t first, uint32_t count,
+	const volatile uint32_t *from) {
+	while (count) {
+		uint32_t some = count < 512 ? count : 512;
+		if (!does(first, some, from))
 			return 0;
-		}
-	uint32_t total = system[2];
-	if (!total || total > SYSTEM_MOST) {
-		puts_("  the system's size is wrong\n");
+		first += some;
+		count -= some;
+		from += 128ull * some;
+	}
+	return 1;
+}
+
+static int install(void) {
+	uint32_t pieces = system[2];
+	if (system[0] != 0x49505341 || system[1] != 0x32524353 || !pieces || pieces > PIECES) { // ASPISCR2
+		puts_("  this bench came without a system: tools/card.py makes one that has it\n");
 		return 0;
 	}
 	if (!probe())
 		return 0;
-	if (card <= BOOT_LAST || !has_boot_partition()) {
-		puts_("  the card has no partition for the bootloader, so nothing is written: tools/card.py gives it one\n");
+	if (card <= BOOT_LAST || !has_store()) {
+		puts_("  refused: the card hasn't ASPIS's store behind a boot area; tools/card.py makes such a card\n");
 		return 0;
 	}
-	puts_("writing ");
-	number(total / 2);
-	puts_(" KiB into the bootloader's partition:\n");
-	const volatile uint32_t *from = system + 128;
-	uint64_t t = now();
-	installing = 1;
-	int done = 1;
-	for (uint32_t n = 0, some; done && n < total; n += some) {
-		some = total - n < 512 ? total - n : 512;
-		done = install_some(BOOT_FIRST + n, some, from + 128ull * n);
+	// `has_store` leaves the table's entries in `buffer`, which `normal` takes for its own sector.
+	uint32_t is = normal(), idle = is == 2 ? SYSTEM_B : is == 3 ? SYSTEM_A : 0;
+	if (!has_store() || !is_allowed(pieces, idle)) {
+		puts_("  refused: it would write outside the boot area, or move the store, or the card has no two systems\n");
+		return 0;
 	}
-	installing = 0;
-	if (!done)
-		return wrong("a write");
-	uint64_t written = now() - t;
-	t = now();
-	for (uint32_t n = 0, some; n < total; n += some) {
-		some = total - n < 512 ? total - n : 512;
-		if (!is_installed(BOOT_FIRST + n, some, from + 128ull * n)) {
+	const volatile uint32_t *from = system + 128;
+	for (uint32_t p = 0; p < pieces; p++) {
+		uint32_t first = system[3 + 2 * p], count = system[4 + 2 * p];
+		if (!first) {
+			first = idle;
+			puts_(is == 2 ? "  b is the idle system\n" : "  a is the idle system\n");
+		}
+		uint64_t t = now();
+		installing = 1;
+		int done = each(install_some, first, count, from);
+		installing = 0;
+		if (!done)
+			return wrong("a write");
+		if (!each(is_installed, first, count, from)) {
 			puts_("  it doesn't read back as written\n");
 			return 0;
 		}
+		puts_("  written at sector ");
+		number(first);
+		puts_(": ");
+		number(count);
+		puts_(" sectors, and read back the same, in ");
+		number((now() - t) / per_ms);
+		puts_(" ms\n");
+		from += 128ull * count;
 	}
-	puts_("  written in ");
-	number(written / per_ms);
-	puts_(" ms, and read back the same in ");
-	number((now() - t) / per_ms);
-	puts_(" ms\n");
 	return 1;
+}
+
+// Makes the other system the normal one, with one write.
+static int swap(void) {
+	if (!probe())
+		return 0;
+	uint32_t is = card > BOOT_LAST && has_store() ? normal() : 0;
+	if (!is) {
+		puts_("  refused: the card has no two systems\n");
+		return 0;
+	}
+	static uint32_t sector[128];
+	for (uint32_t i = 0; i < 128; i++)
+		sector[i] = buffer[i];
+	((uint8_t *)sector)[CHOICE_NORMAL] = (uint8_t)('0' + 5 - is);
+	((uint8_t *)sector)[CHOICE_OTHER] = (uint8_t)('0' + is);
+	installing = 1;
+	int done = install_some(CHOICE, 1, sector);
+	installing = 0;
+	if (!done || !is_installed(CHOICE, 1, sector))
+		return wrong("a write");
+	puts_(is == 2 ? "  b is the normal system now\n" : "  a is the normal system now\n");
+	return 1;
+}
+
+void sd_swap(void) {
+	puts_(swap() ? "sd swap: done\n" : "sd swap: stopped\n");
 }
 
 void sd_install(void) {

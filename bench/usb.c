@@ -141,10 +141,9 @@ static void say(const char *what, uint64_t v) {
 	puts_("\n");
 }
 
-// Asks the Pi's firmware for the state of the controller's power, or to turn it on: a "property" with the
-// device (3 is USB) and its state, in memory, whose address goes through a mailbox. Bit 0 of the answer
-// says on, bit 1 no such device. ~0 if the firmware doesn't answer.
-static uint32_t power(uint32_t tag, uint32_t state) {
+// Asks the Pi's firmware something: a "property" with two words, in memory, whose address goes through a
+// mailbox. Its answer is the second word, or ~0 if there is none.
+uint32_t firmware(uint32_t tag, uint32_t first, uint32_t second) {
 	static volatile uint32_t m[8] __attribute__((aligned(16)));
 	const uint32_t box = 0xfe00b880u;
 	m[0] = sizeof(m);
@@ -152,8 +151,8 @@ static uint32_t power(uint32_t tag, uint32_t state) {
 	m[2] = tag;
 	m[3] = 8;
 	m[4] = 0;
-	m[5] = 3;
-	m[6] = state;
+	m[5] = first;
+	m[6] = second;
 	m[7] = 0;
 	// Bit 31 full, bit 30 empty. The firmware sees the first GiB of memory from 0xc0000000 on.
 	if (!until(box + 0x38, 1u << 31, 0))
@@ -165,6 +164,12 @@ static uint32_t power(uint32_t tag, uint32_t state) {
 	(void)REG(box);
 	__asm__ volatile("dsb sy");
 	return m[1] == 0x80000000u ? m[6] : ~0u;
+}
+
+// The state of the controller's power, or turns it on: USB is device 3. Bit 0 of the answer says on, bit 1 no
+// such device.
+static uint32_t power(uint32_t tag, uint32_t state) {
+	return firmware(tag, 3, state);
 }
 
 static int flush(void) {

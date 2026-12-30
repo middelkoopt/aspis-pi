@@ -64,7 +64,8 @@ from, in 12 s. `tools/run.sh` and `tools/install.sh` begin with it. What it uses
 - **`u` typed at `bench`** leaves it there and calls Trusted Firmware-A's `SYSTEM_RESET`. `r` is the same with 0, for a
   start as usual.
 - **`u` typed at the loader of [ASPIS's test build](aspis.md#the-test-build)** does the same. It hears it for 0.25 s, at
-  each start, so the script types it many times.
+  each start, so the script types it many times. The serial port has room for 16 octets, and what comes while the
+  firmware has it at another speed is garbled, so the loader begins with an empty one.
 - **`reboot` and Enter at ASPIS's test build** shuts down in order, in 1.3 s, and gets it to the loader.
 
 **Two more things reset it:**
@@ -145,7 +146,10 @@ core, then prints a line a second and blinks the power light (GPIO 42). On the c
 | `E` | erases the card's two ends, which leaves it blank |
 | `P` | gives a blank card a partition table with ASPIS's store, 16 GiB; refuses one that isn't blank |
 | `u` | resets the board, which then waits on USB |
-| `W` | writes the system that came with it into the [card's boot partition](#the-sd-card); refuses a card without one |
+| `W` | writes what came with it into the [card's boot area](#the-sd-card); refuses a card without one |
+| `N` | makes the other system on the card the normal one |
+| `t` | resets the board, which then starts the other system once |
+| `1` to `9` | resets the board, which then starts from that partition, as the bootloader counts them |
 
 **It is a serial port on [the USB-C cable](#the-usb-console) too,** which says and hears what the PiUART does.
 
@@ -158,24 +162,44 @@ core, then prints a line a second and blinks the power light (GPIO 42). On the c
 ### The SD card
 
 **The Pi 400 starts from a card by itself,** and ASPIS then opens its store without anybody, as tried on 2026-12-30.
-`tools/card.py` lays such a card out as ASPIS does its own disks: a partition for the bootloader, with `config.txt`,
-`boot.img` and `boot.sig`, and behind it the store. Everything on the card is lost.
+[`tools/card.py`](../tools/card.py) lays such a card out, with two systems, so that an upgrade can't leave the Pi without
+one that starts:
+
+| Partition | To the bootloader | Has |
+| --- | --- | --- |
+| 1, FAT32, 64 MiB | 1 | the recovery system, `bench` for now, and `autoboot.txt`, which says which system is the normal one |
+| 2, 16 GiB | not counted | ASPIS's store, one for both systems |
+| 3 and 4, FAT32, 224 MiB each | 2 and 3 | the systems a and b: `config.txt`, `boot.img` and `boot.sig` |
+
+A new card is written on the Mac, and everything on it is lost:
 
 ```bash
 diskutil list external physical             # the card, such as disk5
-tools/card.py build/aspis-test disk5        # writes nothing to it, but prints the commands that do, with sudo
+tools/card.py disk5 recovery=build/bench a=build/aspis-test normal=a    # prints the commands that write it, with sudo
 ```
 
-ASPIS asks for a new passphrase at the next start, twice, at [its console](#the-usb-console).
-
-**From then on the card stays in the Pi 400:**
+ASPIS asks for a new passphrase at the next start, twice, at [its console](#the-usb-console). **From then on the card
+stays in the Pi 400:**
 
 ```bash
-tools/install.sh build/aspis-test           # 30 s, and the board starts from it
+tools/install.sh build/aspis-test           # into the idle place, and starts it once: 40 s to "boot complete"
+tools/install.sh keep                       # makes that the normal one
 ```
 
-It has the board wait on USB, and sends it `bench` with the new system in its `boot.img`. `bench` writes that into the
-boot partition and reads it back, 17 MB in 2.6 s. The store stays.
+- **Until it is kept, any other start is the old system again.** The one-time start is a flag of the Pi's firmware
+  (`tryboot`), which is in no file, and which the bootloader clears before it starts anything.
+- **`bench` does the writing,** and comes over USB with the new system in its `boot.img`. It writes into the boot area
+  alone, reads everything back, and refuses a partition table that would move the store. Keeping is one write of one
+  sector.
+
+What starts when something is wrong, as tried on 2026-12-30:
+
+| What | Then |
+| --- | --- |
+| The new system hangs in its one start | the firmware's watchdog resets the board after 15 s, and the old one starts |
+| The new system's signature is wrong | recovery starts, and at the next reset the old one |
+| The normal system's signature is wrong | the other one starts |
+| Both are wrong | recovery starts, 10 s after the reset |
 
 | From the board's reset, with ASPIS's test build of 16 MiB | |
 | --- | --- |
@@ -188,17 +212,15 @@ boot partition and reads it back, 17 MB in 2.6 s. The store stays.
 | The disk is open | 18.2 s |
 | "boot complete" | 19.8 s |
 
-- **A changed `boot.img` is refused:** the bootloader tries it three times, in 8 s, says `Bad signature boot.img`, and
-  waits on USB, where `tools/install.sh` puts it right.
 - **The production build takes no commands,** so with that on the card only a replug without it gets the board back to USB.
 - **A card without a boot partition may stay in:** the bootloader says "No bootable partitions" and goes on.
 - **`boot.img` is enough on its partition.** Raspberry Pi's documentation asks for a `start4.elf` beside it, and none is
-  needed.
+  needed. `autoboot.txt` isn't signed: whoever has the card can choose an older system that we signed.
 - **`EEPROM=` with [`tools/bootimg.sh`](../tools/bootimg.sh) makes a system that brings new settings for the EEPROM:** the
   board flashes them at its first start from the card. The card then has the settings too, with the passphrase in them,
   until the next system is installed.
-- **Our two cards** are labeled: card 1 has ASPIS's test build and its store, and card 4 has `bench`, alone in a small
-  partition. The Pi reads both at 11.7 MB/s once [its clocks have dropped](aspis.md#its-clocks-drop-after-a-minute).
+- **Our two cards** are labeled: card 1 has the layout above, and card 4 has `bench`, alone in a small partition.
+  The Pi reads both at 11.7 MB/s once [its clocks have dropped](aspis.md#its-clocks-drop-after-a-minute).
 
 ## The Zero 2 W
 
