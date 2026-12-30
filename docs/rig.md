@@ -28,14 +28,14 @@ The cable that powers the Pi 400 is a serial port too, once a program there make
 | It runs | Port on the Mac | What is typed there |
 | --- | --- | --- |
 | [`bench`](#bench) | `/dev/cu.usbmodemaspisbench1` | does what it does on the PiUART |
-| [ASPIS's test build](aspis.md#the-usb-console) | `/dev/cu.usbmodemaspis1` | is dropped |
+| [ASPIS's test build](aspis.md#the-usb-console) | `/dev/cu.usbmodemaspis1` | is a command for ASPIS's monitor |
 
 ```bash
 tio /dev/cu.usbmodemaspis1     # leave with Ctrl-t, q
 ```
 
-- **The PiUART stays for the rest:** the bootloader, Trusted Firmware-A, the loader with its passphrase, a kernel that
-  panics, and typing at ASPIS's monitor. `tools/run.sh` and `tools/boot.sh` read its log.
+- **The PiUART stays for the rest:** the bootloader, Trusted Firmware-A, the loader with its passphrase, and a kernel
+  that panics. `tools/run.sh` and `tools/boot.sh` read its log.
 - **A program that empties the port's input as it opens it,** as Python's `tty.setraw` does unless told otherwise, loses
   some of what was said before.
 - **Its USB number is one for private tests** (`1209:0001`, pid.codes), so nothing that ships may use it.
@@ -59,10 +59,9 @@ text and prints what was said. It needs the console running.
   the new program.
 - **`reboot` and Enter at [ASPIS's test build](aspis.md#the-test-build),** which shuts down in order, in 1.3 s,
   and ends in the same call. `tools/run.sh` types this, and `bench` takes the `r` of it.
-- **The watchdog.** With `kernel_watchdog_timeout=15` in `config.txt` the firmware starts it, and the
-  board resets 15 s after the program starts, whatever it does by then. The boot folder of ASPIS's production
-  build has it, as that listens for no key, but ASPIS's loader
-  [turns it off](aspis.md#how-far-aspis-gets-on-a-pi-400) when it asks for a passphrase. For `bench`:
+- **The watchdog.** [ASPIS's own](aspis.md#when-aspis-hangs-or-panics) resets the board when ASPIS hangs or panics. The
+  firmware has one too: with `kernel_watchdog_timeout=15` in `config.txt` the board resets 15 s after the program
+  starts, whatever it does by then, unless the program turns it off. For `bench`:
   `bench/build.sh kernel_watchdog_timeout=15`.
 - **A replug,** for all else, by hand: the hub can't cut the Pi 400's power. `uhubctl` says that its port is off,
   and the Pi 400 runs on.

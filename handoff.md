@@ -2,14 +2,16 @@
 Where work stands on booting ASPIS on a Raspberry Pi 400 without UEFI.
 
 ## Status (2026-12-29)
-**ASPIS's log comes over the USB-C cable** in the test build ([how](docs/aspis.md#the-usb-console)): six commits on `rpi4-boot`
-in `aspis/`, `7151f224` to `66ea4c93`. On the board two whole boots, 149 lines each from the kernel's first, were the
-same as on the PiUART; reopening the port, `restart usb-console` and `reboot` work too. Its fuzz target `usb-requests`
-had 1.08 CPU-hours with no finding. Typing isn't built. `7c649b9e` gives the boot manifest `log_read`, in test builds
-alone, and edits ADRs 0042 and 0073.
+**The USB-C cable is a console** in the test build ([how](docs/aspis.md#the-usb-console)): the log, and the boot monitor's
+commands, `reboot` among them. **An ASPIS that hangs or panics resets the board, and the next boot has the report**
+([how](docs/aspis.md#when-aspis-hangs-or-panics)). Both are tried on the board, and are four commits on the branch
+`usb-commands` in `aspis/`, `d5e0d117` to `d84f77d0`, on top of `rpi4-boot`. In QEMU the rows `typist`, `monitor`,
+`devices-a72-v2`, `panic` and `hung-kernel` passed. **Owed:** the CPU-hour of the fuzz target `usb-requests`, whose code
+changed; it comes after the second port, which changes it again.
 
 **The production build boots with this loader** too, once so far, with the card in: the gate opened at 2.5 s, storage
-mounted at 32.6 s, "boot complete" at 53.6 s. It has no log on the USB-C cable, and typed commands do nothing.
+mounted at 32.6 s, "boot complete" at 53.6 s. That was before it had a watchdog and a panic region. It has no log on
+the USB-C cable, and typed commands do nothing.
 
 **Two things haven't run:** ASPIS's CI with the Pi's files (`tools/ci/reproducible.sh`), and its nightly with a
 twelfth fuzz shard.
@@ -39,14 +41,15 @@ None.
    under two hours, without the Pi, and with no edits in `aspis/` meanwhile. It stops below 8 GB free;
    39 GB were on 2026-12-29, with `aspis/target` only partly built (it was 51 GB with the fuzz gate's), so look first.
 4. **The [steps](ROADMAP.md#steps) in their order,** which the human agreed to on 2026-12-29, for the night too:
+   Commands over USB and the watchdog are done; the roadmap begins with what comes next.
    - **Free to do:** erase the SD card, flash the EEPROM, commit locally on a branch of its own in `aspis/`, use agents
      and worktrees where the work is parallel. After the steps, any other hardware that wants a driver.
    - **Not:** write OTP, push, or reach another person.
    - **Every wait has a time limit.** If the board needs a replug, leave it for the human and go on with what doesn't
      need it. The EEPROM comes last: a failed flash needs a hand and an SD card.
 
-The bench: the PiUART and the Pi 400 on the USB hub; the Mac's charger is in its other port. **The human reset the
-Pi 400 after the production build ran, with the card in;** the Mac then saw neither it nor the PiUART, so look at the
-hub and restart the console first. That build, `build/aspis`, is of `9775a57e`, which is `0ee2adab` but for the fuzz gate. **The board refuses anything unsigned:** before another use of it, flash the plain bootloader
-([how](docs/rig.md#signed-boot)). The card has ASPIS's store, for tests alone, with the passphrase
-`bench otter violin candle`; `E` and then `P` at `bench` make it new. The Zero is off.
+The bench: the PiUART and the Pi 400 on the USB hub, the Mac on its charger, and a screen on the Pi 400. It runs the
+test build, `build/aspis-test`, with the card in, so `tools/run.sh` resets it without a replug; `PASSPHRASE=...` before it
+types the passphrase. `build/aspis`, the production build, is of `9775a57e`. **The board refuses anything unsigned:**
+before another use of it, flash the plain bootloader ([how](docs/rig.md#signed-boot)). The card has ASPIS's store, for
+tests alone, with the passphrase `bench otter violin candle`; `E` and then `P` at `bench` make it new. The Zero is off.

@@ -39,6 +39,7 @@ board.
 | `0x5000000` | the root server, 0.8 MB |
 | `0x8000000` | the initial image, 73 MB; `config.txt` says so (`initramfs`), and the loader takes the place from the device tree |
 | `0x10000000` | the loader's heap, 288 MiB, which only [the passphrase](#the-passphrase) takes; free once the kernel runs |
+| `0x30000000` | [the panic region](#when-aspis-hangs-or-panics), 8 MiB and 16 KiB, which nothing clears |
 
 - **It shares the UEFI stub's `elf.rs`, `root.rs` and `handoff.rs`,** where they are. So the line about the
   root server begins with "aspis stub".
@@ -61,6 +62,25 @@ board.
   has given to somebody else.
 - **The kernel's arguments are fixed when it is built,** from `ASPIS_COMMAND_LINE`, and none without it. So the
   signature of `boot.img` covers them. It prints them if there are any.
+
+### When ASPIS hangs or panics
+
+**The board resets itself, and the next boot says what happened** (ADR 0082, rules 7 and 8). Tried on 2026-12-29:
+
+| What | Reset after |
+| --- | --- |
+| The kernel panics, or a core or the watchdog's driver hangs | 15 s |
+| The root server's boot thread hangs, or a critical server can't be ended | 120 s |
+
+- **The watchdog's hardware counts 16 s at the most,** so its driver feeds it every 4 s until the root server has been
+  silent for two minutes (`crates/driver/src/pm_wdt.rs`). The loader starts it as it enters the kernel.
+- **The panic region is RAM that a reset leaves alone.** It has the kernel's last report and a count of the boots that
+  went wrong. All RAM from 480 MiB to 2 GiB kept its content over a reset and another load by USB; what is below 480 MiB
+  the firmware uses in part.
+- **After three boots in a row that went wrong the watchdog stays off,** so that a person can look. `reboot` sets the
+  count to 0, and so does five minutes of a boot that is complete.
+- **A crash or a hang of the loader still needs a hand:** it turns the watchdog off when it asks for the passphrase, and
+  waits for Enter when it can't go on.
 
 ### The passphrase
 
@@ -93,6 +113,7 @@ first line:
 | 0.2 | the root server starts |
 | 0.7-1.4 | `entropy-service`, `memory-server` and `device-manager` run; "3 devices, and no PCIe host bridge" |
 | 1.8-2.1 | `rng200` runs, the driver of the Pi's random number generator, and `emmc2`, the SD card's |
+| 1.7 | `watchdog` runs, and is armed |
 | 2.3 | `usb-console` runs, in the test build |
 | 2.9 | **the entropy gate opens** |
 | 32 | `bootfb` runs, without a screen, after waiting for QEMU's PCIe and random number drivers |
@@ -108,15 +129,13 @@ slot the boot waits for the card's driver, 20 s more.
 0076). A Cortex-A72 has no instruction for it, so on a Pi the one source is `rng200`. Storage, names,
 time and networking all wait for the gate.
 
-**The watchdog hides what comes after 15 s,** when it resets the board; the gate can be seen with it, and
-with the slot empty (`tools/run.sh build/aspis 'gate is open'`). The loader turns it off when it asks for a
-passphrase, since a person may take longer (ADR 0097, rule 1). So with the card in, the production build needs a
-replug afterwards. [The test build](#the-test-build) has no watchdog and needs none.
+**Afterwards the production build needs a replug,** as it listens for no key, and
+its watchdog finds nothing wrong. [The test build](#the-test-build) takes `reboot`.
 
 ### The test build
 
 ASPIS's test builds have a boot monitor in the root server (ADR 0073, rule 11), which takes commands from the serial
-line. A production build has none, so that nobody with a cable can stop its programs. This one is for all work on the
+line and from [the USB console](#the-usb-console). A production build has none, so that nobody with a cable can stop its programs. This one is for all work on the
 board that doesn't have to be on the production build:
 
 ```bash
@@ -138,24 +157,31 @@ tools/run.sh build/aspis-test 'boot complete' 120    # and type the passphrase a
   test's authority; the production build mounts that store as before.
 - **It needs two kernel arguments,** which ASPIS's build gives the loader: without `test.boot` the kernel runs its
   own tests and no root server; without `test.on-panic=halt` a panic ends in a call for QEMU, which isn't there.
+- **`panic` and `hang boot`** try [what comes after](#when-aspis-hangs-or-panics).
 - **The monitor looks for keys every 50 ms,** and drops a line that came faster than the serial port holds. *Not
   tried:* a line of more than 16 characters sent at once from a script.
 
 ### The USB console
 
-The test build shows its log on the cable that powers the board too, [as a serial port of the Mac](rig.md#the-usb-console):
+The test build shows its log on the cable that powers the board too, [as a serial port of the Mac](rig.md#the-usb-console),
+and takes the monitor's commands there:
 
     kernel's log ring -> usb-console (a driver, a program without privileges) -> DWC2 -> the Mac's serial port
+    the monitor, in the root server <- a page with whole lines <- usb-console <- what is typed
 
 - **It shows the boot from the kernel's first line,** however late the port is opened, since the kernel keeps its log in
   memory (256 KiB) and the driver begins with the oldest line. Closed and opened again, the port goes on where it was;
   if lines were overwritten meanwhile, it says so. Its text is the PL011's, line for line.
 - **It can't show a panic, a hang, or the end of a shutdown,** from the stop of the storage server on, nor what comes
   before the kernel: the PL011 has those.
-- **What is typed there is taken and dropped.** The monitor reads the PL011 alone, through a call of the kernel's.
-- **Only a test build has it.** The log can show how memory is laid out, and the driver holds registers that could reach
-  all memory. The boot manifest's resource `log_read` lets a program read the log, and rule 41 of its checks
-  (`crates/boot/src/check.rs`) refuses that in a production build, which logs that it has no driver for the device.
+- **A line is shown as it is typed, and goes on whole at Enter.** Backspace and Control-U change it, and the log makes
+  room for it (`crates/driver/src/typing.rs`). On the PL011 nothing is shown.
+- **The way to the monitor is a page of memory,** which the root server makes and `usb-console` writes: a count, and the
+  last 32 lines (`crates/boot/src/typed.rs`). Neither waits for the other.
+- **Only a test build has it.** The log can show how memory is laid out, the monitor can stop any program, and the driver
+  holds registers that could reach all memory. The boot manifest's resources `log_read` and `monitor_input` give a
+  program the first two, and rules 41 and 42 of its checks (`crates/boot/src/check.rs`) refuse them in a production
+  build, which logs that it has no driver for the device.
 - **Nothing waits for it.** If it ends, the node goes on. `restart usb-console` has it back on the bus in 0.9 s.
 - **It waits for the controller's interrupt, for 20 ms at most,** and then looks at the log too. At its share, 2% of
   core 1, it sends some 10 kB/s.
@@ -181,14 +207,15 @@ The test build shows its log on the cable that powers the board too, [as a seria
   uses no disk with another serial number than it had at first.
 - **A card that is gone when storage wants it ends the boot:** the driver starts four times, says each time
   that there is no card, and is critical. The node then stays as it is until somebody cuts its power. It
-  would restart by itself if it had memory that keeps a count of its boots, which our loader doesn't give it.
+  would restart by itself, and with the card gone it does so until its count says stop.
 - **A card that is out while nobody uses it isn't noticed.**
 
 *Not tried on the board: a card that is taken out during a write.*
 
 ## A driver for the Pi
 
-There are three: `rng200`, `emmc2`, and in test builds [`usb-console`](#the-usb-console). What makes a driver, by the
+There are four: `rng200`, `emmc2`, [`watchdog`](#when-aspis-hangs-or-panics), which is ASPIS's with the Pi's hardware
+added, and in test builds [`usb-console`](#the-usb-console). What makes a driver, by the
 first one's example; all of it is in the initial image but the first:
 
 | Part | Where | What it says |
@@ -261,6 +288,7 @@ From its device tree, translated to physical addresses, and Trusted Firmware-A's
 | GIC-400 distributor | `0xff841000`, `0x1000` | |
 | GIC-400 CPU interface | `0xff842000`, `0x2000` | then `0xff844000` and `0xff846000`, `0x2000` each |
 | Random number generator (RNG200) | `0xfe104000`, `0x28` | alone in its page; VideoCore interrupt 61, unused; 90 kB/s |
+| Watchdog (power management) | `0xfe100000`, `0x114` | its page also has the resets and power domains; 16 s at the most |
 | SD card controller (EMMC2) | `0xfe340000`, `0x100` | alone in its page; SPI 126, level high, shared with the Wi-Fi's controller; [more](#the-sd-cards-controller) |
 | USB-C port's controller (DWC2) | `0xfe980000`, `0x10000` | SPI 73, level high; [more](#the-usb-c-ports-controller) |
 | Timer | | PPIs 13, 14, 11, 10, level low; 54 MHz |
