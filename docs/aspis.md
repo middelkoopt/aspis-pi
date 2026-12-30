@@ -14,7 +14,7 @@ up:
 - **`kernel.elf`,** the kernel.
 - **`initfs.img`,** the first programs, in ASPIS's own format (ADR 0037). `root-server` runs first
   and starts the rest. Its drivers are for QEMU's `virt` machine, but for
-  [one of ours](#a-driver-for-the-pi).
+  [ours](#a-driver-for-the-pi).
 
 On UEFI, a stub inside `aspis.efi` puts these in memory and enters the kernel. Our loader takes the
 stub's place; the kernel uses no UEFI once it runs (ADR 0039).
@@ -55,6 +55,10 @@ board.
 - **It turns the MMU and the caches on before it reads the image,** with tables of its own that map RAM
   and the devices it uses; it hashes 73 MB in 0.35 s. Until then unaligned accesses and atomics
   fault. `handoff.rs` turns them off again. An exception at EL2 is printed.
+- **It has the Pi's firmware turn the USB-C port's controller on,** and names the controller in the device tree only
+  if the answer says that it has power ([why](#the-usb-c-ports-controller)). If no answer comes within a second it
+  doesn't enter the kernel, in a production build too: a late answer would be written over memory that the kernel
+  has given to somebody else.
 - **The kernel's arguments are fixed when it is built,** from `ASPIS_COMMAND_LINE`, and none without it. So the
   signature of `boot.img` covers them. It prints them if there are any.
 
@@ -87,9 +91,10 @@ first line:
 | --- | --- |
 | 0.1 | "4 of 4 cores online" |
 | 0.2 | the root server starts |
-| 0.7-1.4 | `entropy-service`, `memory-server` and `device-manager` run; "2 devices, and no PCIe host bridge" |
-| 1.6-1.8 | `rng200` runs, the driver of the Pi's random number generator, and `emmc2`, the SD card's |
-| 2.5 | **the entropy gate opens** |
+| 0.7-1.4 | `entropy-service`, `memory-server` and `device-manager` run; "3 devices, and no PCIe host bridge" |
+| 1.8-2.1 | `rng200` runs, the driver of the Pi's random number generator, and `emmc2`, the SD card's |
+| 2.3 | `usb-console` runs, in the test build |
+| 2.9 | **the entropy gate opens** |
 | 32 | `bootfb` runs, without a screen, after waiting for QEMU's PCIe and random number drivers |
 | 32-35 | **storage mounts its volume,** which it formats first if it is new; `names` and `time` run |
 | 55 | the IP server and the two that need it aren't started, for want of `virtio-net`; "boot complete: 7 entries" |
@@ -129,12 +134,36 @@ tools/run.sh build/aspis-test 'boot complete' 120    # and type the passphrase a
 - **`reboot` closes the store:** storage finishes its volume, the memory with keys is cleared, and the next boot
   mounts the same generation, with nothing to replay. From the command to the next prompt is 29 s, load included.
 - **`poweroff` leaves the board to a replug,** and so does a kernel that panics or hangs.
-- **It has the Pi's own table of programs,** with `emmc2`. Its storage also gives the store a test's authority; the
-  production build mounts that store as before.
+- **It has the Pi's own table of programs,** with `emmc2` and `usb-console`. Its storage also gives the store a
+  test's authority; the production build mounts that store as before.
 - **It needs two kernel arguments,** which ASPIS's build gives the loader: without `test.boot` the kernel runs its
   own tests and no root server; without `test.on-panic=halt` a panic ends in a call for QEMU, which isn't there.
 - **The monitor looks for keys every 50 ms,** and drops a line that came faster than the serial port holds. *Not
   tried:* a line of more than 16 characters sent at once from a script.
+
+### The USB console
+
+The test build shows its log on the cable that powers the board too, [as a serial port of the Mac](rig.md#the-usb-console):
+
+    kernel's log ring -> usb-console (a driver, a program without privileges) -> DWC2 -> the Mac's serial port
+
+- **It shows the boot from the kernel's first line,** however late the port is opened, since the kernel keeps its log in
+  memory (256 KiB) and the driver begins with the oldest line. Closed and opened again, the port goes on where it was;
+  if lines were overwritten meanwhile, it says so. Its text is the PL011's, line for line.
+- **It can't show a panic, a hang, or the end of a shutdown,** from the stop of the storage server on, nor what comes
+  before the kernel: the PL011 has those.
+- **What is typed there is taken and dropped.** The monitor reads the PL011 alone, through a call of the kernel's.
+- **Only a test build has it.** The log can show how memory is laid out, and the driver holds registers that could reach
+  all memory. The boot manifest's resource `log_read` lets a program read the log, and rule 41 of its checks
+  (`crates/boot/src/check.rs`) refuses that in a production build, which logs that it has no driver for the device.
+- **Nothing waits for it.** If it ends, the node goes on. `restart usb-console` has it back on the bus in 0.9 s.
+- **It waits for the controller's interrupt, for 20 ms at most,** and then looks at the log too. At its share, 2% of
+  core 1, it sends some 10 kB/s.
+- **It logs only that the port was opened or closed:** a line for each packet would make another packet.
+- **What the computer sends isn't trusted.** The logic, `crates/driver/src/usb_serial.rs`, is tested against a model of the
+  controller, and has a [fuzz target](building.md#fuzzing-one-target).
+
+*Not tried: the cable pulled while the port is open, a Mac that sleeps, another computer.*
 
 ## Storage
 
@@ -159,8 +188,8 @@ tools/run.sh build/aspis-test 'boot complete' 120    # and type the passphrase a
 
 ## A driver for the Pi
 
-There are two, `rng200` and `emmc2`. What makes a driver, by the first one's example; all of it is in the
-initial image but the first:
+There are three: `rng200`, `emmc2`, and in test builds [`usb-console`](#the-usb-console). What makes a driver, by the
+first one's example; all of it is in the initial image but the first:
 
 | Part | Where | What it says |
 | --- | --- | --- |
@@ -174,7 +203,7 @@ initial image but the first:
 - **A driver is a program without privileges.** The device manager asks for it, and the root server
   starts it with its registers and the servers that its entry names, and nothing else.
 - **A device that uses DMA could reach all memory:** a Pi 4 probably has no IOMMU to stop it (ADR 0007,
-  Consequences). Neither of ours uses any: the processor copies.
+  Consequences). None of ours uses any: the processor copies.
 - **The card's logic is a crate of its own,** `crates/sdcard`, which the loader uses too.
   `crates/driver/src/sd.rs` makes the card a disk, and `blk.rs` and `block.rs` there are what every disk's
   driver shares: who has the disk, which writes are in doubt, and the server.
@@ -281,8 +310,9 @@ Synopsys's DWC2, version 2.80a, which has no public manual. What is known of its
   bit 5 of `GAHBCFG` (`0x008`).
 - **Whoever has its registers can turn DMA on,** and the board has nothing that would confine it. The first page
   (`0x0000`-`0x0fff`) has that bit and the addresses; the FIFOs are in the pages after it, one for each endpoint.
-- **Polling is enough for a serial port** at full speed, 12 Mbit/s: a key's echo takes 1 ms. *Not tried:* high speed,
-  and its interrupt.
+- **Its interrupt arrives** as 105 (SPI 73).
+- **Full speed, 12 Mbit/s, is enough for a serial port,** by polling too: a key's echo takes 1 ms. *Not tried:* high
+  speed.
 
 ### Its clocks drop after a minute
 

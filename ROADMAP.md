@@ -39,6 +39,9 @@ board tests and our working notes. To offer, by the human, one change to a pull 
 7. **One image for every machine:** storage has to take the disk of whichever driver the machine has. An
    entry's grants and waits name one manager, in `crates/boot/src/plan.rs` and `check.rs`, which the root
    server runs. Design it with Nicole Roy; it ends the Pi's image of its own (ADR 0037, rule 6).
+8. **The USB console,** in test builds. First `log_read` (`7c649b9e`), a commit that stands by itself, with its edits to
+   ADRs 0042 and 0073. The driver needs a USB number of ASPIS's own: `1209:0001` is for private tests. pid.codes gives
+   numbers to open-source projects, which is for Nicole Roy to ask for. *Its terms are to be looked up.*
 
 The bring-up is worth doing whether or not the loader lands. If it doesn't, nobody has to maintain it.
 
@@ -70,47 +73,10 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 - **USB to the Pi 400:** a data cable with its 5 V wire cut, as the Zero's ports share a rail.
 - **JTAG, if needed** (`enable_jtag_gpio=1`, GPIO 22-27): the Zero as the probe (*untested*).
 
-## The USB console
-
-ASPIS's log on the USB-C cable. Output alone; typing comes after it, with a design of its own. *Untested.*
-
-    kernel's log ring -> usb-console (a driver, a program without privileges) -> DWC2 -> the Mac's serial port
-
-- **In test builds alone.** The log can show how memory is laid out, and the driver holds registers that can turn DMA
-  on, which nothing on this board confines ([why](docs/aspis.md#the-usb-c-ports-controller)). Production has neither the
-  driver nor the right to read the log.
-- **The loader gets the controller its power,** through the firmware's mailbox, and names it in the device tree only if
-  the firmware says that it is on. So no program of ASPIS's needs the mailbox. A production build then says that it has
-  no driver for the device, and goes on.
-- **A new resource in the boot manifest, `log_read`:** the log ring's capability, to read and wait and not to write.
-  The kernel has that right already; what is new is that an entry may have it, and a check that no production table
-  does. ADR 0073 (rules 5 and 12) says today that the root server keeps it. A commit that stands by itself, for Nicole
-  Roy to accept.
-- **The driver starts with the oldest record in the ring,** so a port that is opened late shows the boot from the
-  kernel's first line. Closed and opened again, it goes on where it was. If the ring has overtaken it, it says that
-  lines were lost.
-- **It waits for the controller's interrupt, for 20 ms at most,** and then looks at the log too: one thread, one wait.
-  The interrupt hasn't been tried.
-- **It logs only what changes,** such as the port opened. A line for each packet would make another packet.
-- **What the computer sends is hostile input.** The logic is in `crates/driver`, without `unsafe`, tested on the Mac
-  against a model of the controller, and gets a fuzz target. It is written anew in Rust, with `bench/usb.c` as the guide.
-- **Nothing depends on it:** if it ends, the node goes on, and the PL011 has everything as before.
-
-**What it can't show:** a panic, a hang, and whatever comes after the drivers stop in a shutdown. Those stay on the PL011.
-
-**In this order,** a commit each: the loader's part; the device manager's match; `log_read`; the logic with its tests;
-the program and its entry. Then the board: the USB port's text against the PL011's for a whole boot, the port closed and
-opened, `restart usb-console`, and `reboot`. The fuzz target comes last.
-
-**Still open:** a USB number of ASPIS's own. `1209:0001` is for private tests, so this can't go upstream with it;
-pid.codes gives numbers to open-source projects, which is for Nicole Roy to ask for.
-
 ## Steps
 
-1. **ASPIS's console on the USB-C cable,** as [`bench` has it](docs/rig.md#bench): first a driver that sends the
-   kernel's log, then typing at the test build's monitor. It speaks only once ASPIS's drivers run. The bootloader,
-   TF-A, the loader with its passphrase, and the kernel have the PL011 alone, so the PiUART stays for early
-   failures.
+1. **Typing on the USB console,** which [shows the log so far](docs/aspis.md#the-usb-console): the way for keys from its
+   driver to the test build's monitor, which reads the PL011 alone. It wants a design first.
 2. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
    something that keeps ASPIS writing first, which nothing in the Pi's image does.
 3. **Later:** screen, network, USB storage from the Zero, a TPM. And a service that asks the firmware for

@@ -86,20 +86,24 @@ shard stops at the first test file that fails, and leaves out the rest: run it a
 ### Fuzzing one target
 
 A fuzzer runs one piece of code on inputs that it keeps changing towards what they haven't reached yet; any broken
-check is a finding. ASPIS's `fuzz/README.md` is the runbook. Ours is `sdcard-answers`, an SD card that lies. In
-`aspis/`, with the same `PATH`:
+check is a finding. ASPIS's `fuzz/README.md` is the runbook. Ours are `sdcard-answers`, an SD card
+that lies, and `usb-requests`, a computer that sends the USB console what it likes. In `aspis/`, with the same `PATH`:
 
 ```bash
 cargo xtask fuzz build sdcard-answers
-cargo xtask fuzz run sdcard-answers --time 1850 --seed 1    # and another with --seed 2, a minute later
-cargo xtask fuzz report sdcard-answers                      # ASPIS asks for one CPU-hour
+cargo xtask fuzz run sdcard-answers --time 2000 --seed 1    # and another with --seed 2, a minute later
+cargo xtask fuzz report sdcard-answers                      # ASPIS asks for one CPU-hour, as measured
 ```
 
 - **The hour counts for one binary.** A change to the target or to the crate starts it anew, so fuzz last.
 - **Two runs mustn't end at the same moment:** they write their records into one line, and the report counts neither.
 - **`cargo xtask fuzz coverage` needs far more than 22 GB,** even for one target, as it builds all of them. A small
   program over the target's entry function, built with `RUSTFLAGS=-Cinstrument-coverage` and read with the
-  toolchain's `llvm-cov`, gives the same for one crate in seconds.
+  toolchain's `llvm-cov`, gives the same for one crate in seconds. Build it with `LLVM_PROFILE_FILE=/dev/null`, or the
+  build scripts leave `default_*.profraw` files all over `aspis/`, and with `LIBCRUX_DISABLE_SIMD128=1` and
+  `LIBCRUX_DISABLE_SIMD256=1`, or the fuzz gate refuses to build.
+- **The gate knows ASPIS's code by name:** a new reason to refuse a boot manifest, for one, has to have its row in
+  `fuzz/gate/src/boot_targets.rs`, or the gate doesn't build. `tools/check.sh` doesn't see that; `cargo xtask lint` does.
 
 ### One boot in QEMU
 

@@ -21,6 +21,25 @@ A Pi 400 powered, loaded and listened to from one Mac.
 - **If the Mac doesn't see the PiUART,** suspect its cable or how it sits before anything else. Its
   light proves nothing, as the Pi 400 may be what lights it.
 
+### The USB console
+
+The cable that powers the Pi 400 is a serial port too, once a program there makes it one:
+
+| It runs | Port on the Mac | What is typed there |
+| --- | --- | --- |
+| [`bench`](#bench) | `/dev/cu.usbmodemaspisbench1` | does what it does on the PiUART |
+| [ASPIS's test build](aspis.md#the-usb-console) | `/dev/cu.usbmodemaspis1` | is dropped |
+
+```bash
+tio /dev/cu.usbmodemaspis1     # leave with Ctrl-t, q
+```
+
+- **The PiUART stays for the rest:** the bootloader, Trusted Firmware-A, the loader with its passphrase, a kernel that
+  panics, and typing at ASPIS's monitor. `tools/run.sh` and `tools/boot.sh` read its log.
+- **A program that empties the port's input as it opens it,** as Python's `tty.setraw` does unless told otherwise, loses
+  some of what was said before.
+- **Its USB number is one for private tests** (`1209:0001`, pid.codes), so nothing that ships may use it.
+
 ## Loading
 
 The Pi 400's bootloader, in its EEPROM, looks at the SD card, then waits on USB as "BCM2711 Boot". It starts
@@ -105,15 +124,11 @@ core, then prints a line a second and blinks the power light (GPIO 42). On the c
 | `E` | erases the card's two ends, which leaves it blank |
 | `P` | gives a blank card a partition table with ASPIS's store, 16 GiB; refuses one that isn't blank |
 
-**It is a serial port on the USB-C cable too,** `/dev/cu.usbmodemaspisbench1` on the Mac, which says and hears
-what the PiUART does: `tio /dev/cu.usbmodemaspisbench1` (leave with Ctrl-t, q).
+**It is a serial port on [the USB-C cable](#the-usb-console) too,** which says and hears what the PiUART does.
 
-- **It is there once `bench` runs,** 11 to 13 s after a reset. The bootloader and Trusted Firmware-A speak on the
-  PiUART alone, and `tools/run.sh` listens there.
-- **Opening it shows the last 4 KiB** that were said before. A program that empties the port's input as it opens it,
-  as Python's `tty.setraw` does unless told otherwise, loses some of that.
+- **It is there once `bench` runs,** 11 to 13 s after a reset.
+- **Opening it shows the last 4 KiB** that were said before.
 - **It waits while `bench` works on the SD card.**
-- **Its USB number is one for private tests** (`1209:0001`, pid.codes), so nothing that ships may use it.
 
 *Not tried: the cable pulled while the port is open, a Mac that sleeps, another computer.*
 
