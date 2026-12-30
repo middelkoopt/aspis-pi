@@ -3,7 +3,7 @@
 What a loader must know, read from ASPIS's source at `5779efe`, and the loader we have. Paths are in
 `aspis/`, our clone; ADRs are its decision records, `docs/decisions/`.
 
-> Last verified: 2026-12-28; both builds on the board 2026-12-29
+> Last verified: 2026-12-28; the loader, the test build and the consoles on the board 2026-12-30
 
 ## What it is
 
@@ -35,17 +35,15 @@ board.
 | `0`-`0x80000` | Trusted Firmware-A |
 | `0x80000` up | the loader, with the kernel's ELF inside; free once the kernel runs |
 | `0x2000000` | the kernel, 2.5 MB |
-| `0x4000000` | the boot information, 64 KiB, then the device tree, then a page each for the disk's key and the key service's |
+| `0x4000000` | the boot information, 64 KiB, then the device tree, then a page for the disk's key, which the loader leaves empty |
 | `0x5000000` | the root server, 0.8 MB |
 | `0x8000000` | the initial image, 73 MB; `config.txt` says so (`initramfs`), and the loader takes the place from the device tree |
-| `0x10000000` | the loader's heap, 288 MiB, which only [the passphrase](#the-passphrase) takes; free once the kernel runs |
 | `0x30000000` | [the panic region](#when-aspis-hangs-or-panics), 8 MiB and 16 KiB, which nothing clears |
 
 - **It shares the UEFI stub's `elf.rs`, `root.rs` and `handoff.rs`,** where they are. So the line about the
   root server begins with "aspis stub".
-- **When it can't go on,** it says why, turns the watchdog off, and waits for Enter. Then it resets the
-  board. After a crash of its own, a panic or an exception, it first clears what may hold a key: the heap, the
-  key pages, the stack and the registers. That takes 0.2 s.
+- **It has no secret and asks for none:** [the unlock service](#the-passphrase) does, once ASPIS runs.
+- **When it can't go on,** it says why, turns the watchdog off, and waits for Enter. Then it resets the board.
 - **Its device tree, memory map and page tables are tested on the Mac,** the first two with the crates
   the kernel reads them with (`tests/handover.rs`).
 - **The memory map leaves no gap below the device registers:** the kernel gives any address the map
@@ -83,28 +81,28 @@ board.
   the firmware uses in part.
 - **After three boots in a row that went wrong the watchdog stays off,** so that a person can look. `reboot` sets the
   count to 0, and so does five minutes of a boot that is complete.
-- **A crash or a hang of the loader still needs a hand:** it turns the watchdog off when it asks for the passphrase, and
-  waits for Enter when it can't go on.
+- **A loader that hangs is reset too,** by the firmware's watchdog, 15 s after its start. Only one that says why it can't
+  go on, or that crashed, waits for Enter at the PiUART.
 
 ### The passphrase
 
-ASPIS's store is always encrypted, and whatever boots ASPIS asks for its passphrase (ADR 0097). The crate
-`aspis-unlock` does all of it, for the UEFI stub and for us: it finds the store, asks, makes the key, and
-fills the page that the kernel hands to the storage server unread. `boot/rpi4/src/disk.rs` gives it the
-board:
+ASPIS's store is always encrypted, and a person types its passphrase at each start (ADR 0097). **On the Pi a program of
+ASPIS's asks, once it runs:** the unlock service, `programs/unlock` (ADR 0106, ours). Under UEFI the boot stub asks, before
+the kernel. Both do it with the same library, `aspis-unlock`.
 
-| It needs | It gets |
-| --- | --- |
-| Disks, to read alone | the SD card, through `crates/sdcard` |
-| A console | the serial port. A key that sends more than one octet, such as an arrow, counts as its octets |
-| 16 random octets, twice | 512 from `rng200` each time, hashed: a new lock's salt and step, which aren't secret |
-| Memory for Argon2id, 256 MiB | the loader's heap, with the allocator `rlsf` (`heap.rs`) |
+    the person <-> the Mac's serial port <-> usb-console (the driver, with the focus) <-> unlock -> a page -> storage
 
-- **What a try takes:** 2.0 s, and 4.9 s once [the clocks have dropped](#its-clocks-drop-after-a-minute).
-- **What happens without a prompt:** with an empty slot, or a card without a store, the boot goes on, and the
-  node has no storage. A card that is there and can't be started ends the boot, as it may have the store.
-- **Afterwards** 64 KiB of stack are overwritten, twice what the prompt took (33 KB), and the registers; and
-  the heap, which clears itself, is written out of the caches.
+1. **It asks at [the console](#the-console),** about 5 s after the kernel's first line. All but storage goes on meanwhile.
+2. **It works out the key** with Argon2id over 256 MiB, which makes a guess expensive: 8 to 9 s for a try, once
+   [the clocks have dropped](#its-clocks-drop-after-a-minute).
+3. **It puts the key into a page** that the loader left empty and only storage gets too, gives its memory back, and
+   reports. Storage waits for that report, and is the last program of the boot.
+
+- **The passphrase is stored nowhere.** The key stays in the page while ASPIS runs, for storage's next run, and an orderly
+  `reboot` or `poweroff` clears it.
+- **Whoever comes to the port gets a fresh question:** what somebody else began to type is gone.
+- **`unlock` has no privileges:** it may read the disk, talk at the console and draw random numbers.
+- **Without a card** it isn't started, and neither is storage. *Tried in a model alone.*
 
 ## How far ASPIS gets on a Pi 400
 
@@ -118,14 +116,13 @@ first line:
 | 0.7-1.4 | `entropy-service`, `memory-server` and `device-manager` run; "3 devices, and no PCIe host bridge" |
 | 1.8-2.1 | `rng200` runs, the driver of the Pi's random number generator, and `emmc2`, the SD card's |
 | 1.7 | `watchdog` runs, and is armed |
-| 2.3 | `usb-console` runs, in the test build |
+| 2.3 | `usb-console` runs |
 | 2.9 | **the entropy gate opens** |
+| 4.5 | **`unlock` asks for the passphrase** |
 | 32 | `bootfb` runs, after waiting for QEMU's PCIe and random number drivers |
-| 32-35 | **storage mounts its volume,** which it formats first if it is new; `names` and `time` run |
-| 55 | the IP server and the two that need it aren't started, for want of `virtio-net`; "boot complete: 7 entries" |
-
-That is with a card and its passphrase typed in the first minute. Later the chip is slower, and with an empty
-slot the boot waits for the card's driver, 20 s more.
+| 32-33 | `names` and `time` run |
+| 53 | the IP server and the two that need it aren't started, for want of `virtio-net` |
+| 53, or 5 s after the disk is unlocked | **storage mounts its volume,** which it formats first if it is new; "boot complete: 8 entries" |
 
 [`tools/boot.sh`](../tools/boot.sh) shows the last boot so, on one screen.
 
@@ -133,8 +130,7 @@ slot the boot waits for the card's driver, 20 s more.
 0076). A Cortex-A72 has no instruction for it, so on a Pi the one source is `rng200`. Storage, names,
 time and networking all wait for the gate.
 
-**Afterwards the production build needs a replug,** as it listens for no key, and
-its watchdog finds nothing wrong. [The test build](#the-test-build) takes `reboot`.
+**Afterwards the production build needs a replug:** it takes no commands, and its watchdog finds nothing wrong. [The test build](#the-test-build) takes `reboot`.
 
 ### The test build
 
@@ -144,7 +140,8 @@ board that doesn't have to be on the production build:
 
 ```bash
 tools/aspis.sh test
-tools/run.sh build/aspis-test 'boot complete' 120    # and type the passphrase at its prompt
+tools/run.sh build/aspis-test 'ready unlock' 80
+tools/usb.py console 'Passphrase: ' 'bench otter violin candle' 'storage starts'
 ```
 
 | Typed, with Enter | What it does |
@@ -157,7 +154,7 @@ tools/run.sh build/aspis-test 'boot complete' 120    # and type the passphrase a
 - **`reboot` closes the store:** storage finishes its volume, the memory with keys is cleared, and the next boot
   mounts the same generation, with nothing to replay. From the command to the next prompt is 29 s, load included.
 - **`poweroff` leaves the board to a replug,** and so does a kernel that panics or hangs.
-- **It has the Pi's own table of programs,** with `emmc2` and `usb-console`. Its storage also gives the store a
+- **It has the Pi's own table of programs,** with `emmc2`, `usb-console` and `unlock`. Its storage also gives the store a
   test's authority; the production build mounts that store as before.
 - **It needs two kernel arguments,** which ASPIS's build gives the loader: without `test.boot` the kernel runs its
   own tests and no root server; without `test.on-panic=halt` a panic ends in a call for QEMU, which isn't there.
@@ -167,8 +164,10 @@ tools/run.sh build/aspis-test 'boot complete' 120    # and type the passphrase a
 
 ### The USB console
 
-The test build shows its log on the cable that powers the board too, [as a serial port of the Mac](rig.md#the-usb-console),
-and takes the monitor's commands there:
+The cable that powers the board is two serial ports of the Mac in the test build, and one in a production build
+([how to use them](rig.md#the-usb-console)). One driver, `usb-console`, has both.
+
+#### The log, in the test build alone
 
     kernel's log ring -> usb-console (a driver, a program without privileges) -> DWC2 -> the Mac's serial port
     the monitor, in the root server <- a page with whole lines <- usb-console <- what is typed
@@ -182,16 +181,25 @@ and takes the monitor's commands there:
   room for it (`crates/driver/src/typing.rs`). On the PL011 nothing is shown.
 - **The way to the monitor is a page of memory,** which the root server makes and `usb-console` writes: a count, and the
   last 32 lines (`crates/boot/src/typed.rs`). Neither waits for the other.
-- **Only a test build has it.** The log can show how memory is laid out, the monitor can stop any program, and the driver
-  holds registers that could reach all memory. The boot manifest's resources `log_read` and `monitor_input` give a
+- **Only a test build has it.** The log can show how memory is laid out, and the monitor can stop any program. The boot manifest's resources `log_read` and `monitor_input` give a
   program the first two, and rules 41 and 42 of its checks (`crates/boot/src/check.rs`) refuse them in a production
-  build, which logs that it has no driver for the device.
+  build.
 - **Nothing waits for it.** If it ends, the node goes on. `restart usb-console` has it back on the bus in 0.9 s.
 - **It waits for the controller's interrupt, for 20 ms at most,** and then looks at the log too. At its share, 2% of
   core 1, it sends some 10 kB/s.
 - **It logs only that the port was opened or closed:** a line for each packet would make another packet.
 - **What the computer sends isn't trusted.** The logic, `crates/driver/src/usb_serial.rs`, is tested against a model of the
   controller, and has a [fuzz target](building.md#fuzzing-one-target).
+
+#### The console
+
+Programs talk to a person there, one at a time (`aspis.console`, ADR 0106; `crates/driver/src/console.rs`). `unlock` is the
+only one so far.
+
+- **One program has the focus:** it alone gets what is typed. Control-] takes the focus back from any of them, and then a
+  digit chooses one. No program sees that key, so a program that only looks like another can always be left.
+- **The console says who a program is,** by what the boot manifest says of it.
+- **What is typed is shown by the program or not at all,** and cleared at each place that it goes through.
 
 *Not tried: the cable pulled while the port is open, a Mac that sleeps, another computer.*
 
@@ -218,8 +226,8 @@ and takes the monitor's commands there:
 
 ## A driver for the Pi
 
-There are four: `rng200`, `emmc2`, [`watchdog`](#when-aspis-hangs-or-panics), which is ASPIS's with the Pi's hardware
-added, and in test builds [`usb-console`](#the-usb-console). What makes a driver, by the
+There are four: `rng200`, `emmc2`, [`usb-console`](#the-usb-console), and [`watchdog`](#when-aspis-hangs-or-panics), which is ASPIS's with the Pi's hardware
+added. What makes a driver, by the
 first one's example; all of it is in the initial image but the first:
 
 | Part | Where | What it says |
@@ -234,7 +242,8 @@ first one's example; all of it is in the initial image but the first:
 - **A driver is a program without privileges.** The device manager asks for it, and the root server
   starts it with its registers and the servers that its entry names, and nothing else.
 - **A device that uses DMA could reach all memory:** a Pi 4 probably has no IOMMU to stop it (ADR 0007,
-  Consequences). None of ours uses any: the processor copies.
+  Consequences). None of ours uses any: the processor copies. But whoever has such a device's registers could turn it
+  on, so each driver is trusted with that.
 - **The card's logic is a crate of its own,** `crates/sdcard`, which the loader uses too.
   `crates/driver/src/sd.rs` makes the card a disk, and `blk.rs` and `block.rs` there are what every disk's
   driver shares: who has the disk, which writes are in doubt, and the server.

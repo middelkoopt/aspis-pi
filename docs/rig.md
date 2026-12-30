@@ -2,7 +2,7 @@
 
 A Pi 400 powered, loaded and listened to from one Mac.
 
-> Last verified: 2026-12-29
+> Last verified: 2026-12-30
 
 - **A powered USB-C hub** on the Mac charges it, and has the Pi 400 and the serial adapter on it. Loads take
   as long as without it. The Mac's own two ports do too, but then nothing charges it.
@@ -23,19 +23,21 @@ A Pi 400 powered, loaded and listened to from one Mac.
 
 ### The USB console
 
-The cable that powers the Pi 400 is a serial port too, once a program there makes it one:
+The cable that powers the Pi 400 is one or two serial ports too, once a program there makes it one:
 
 | It runs | Port on the Mac | What is typed there |
 | --- | --- | --- |
 | [`bench`](#bench) | `/dev/cu.usbmodemaspisbench1` | does what it does on the PiUART |
-| [ASPIS's test build](aspis.md#the-usb-console) | `/dev/cu.usbmodemaspis1` | is a command for ASPIS's monitor |
+| ASPIS's test build: [the log](aspis.md#the-log-in-the-test-build-alone) | `/dev/cu.usbmodemaspis1` | is a command for ASPIS's monitor |
+| ASPIS's test build: [the console](aspis.md#the-console) | `/dev/cu.usbmodemaspis3` | goes to the program there, such as the passphrase |
+| ASPIS's production build: the console | `/dev/cu.usbmodemaspis1` | the same. *Not tried* |
 
 ```bash
 tio /dev/cu.usbmodemaspis1     # leave with Ctrl-t, q
+tools/usb.py log '' help       # from a script: waits for a text, types a line, and so on
 ```
 
-- **The PiUART stays for the rest:** the bootloader, Trusted Firmware-A, the loader with its passphrase, and a kernel
-  that panics. `tools/run.sh` and `tools/boot.sh` read its log.
+- **The PiUART stays for the rest:** the bootloader, Trusted Firmware-A, the loader, and a kernel that panics. `tools/run.sh` and `tools/boot.sh` read its log.
 - **A program that empties the port's input as it opens it,** as Python's `tty.setraw` does unless told otherwise, loses
   some of what was said before.
 - **Its USB number is one for private tests** (`1209:0001`, pid.codes), so nothing that ships may use it.

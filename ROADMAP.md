@@ -39,9 +39,11 @@ Nicole Roy to pick from. So each part is a change that can be taken or left by i
 7. **One image for every machine:** storage has to take the disk of whichever driver the machine has. An
    entry's grants and waits name one manager, in `crates/boot/src/plan.rs` and `check.rs`, which the root
    server runs. It ends the Pi's image of its own (ADR 0037, rule 6).
-8. **The USB console,** in test builds. First `log_read` (`7c649b9e`), a commit that stands by itself, with its edits to
-   ADRs 0042 and 0073. The driver needs a USB number of ASPIS's own: `1209:0001` is for private tests. pid.codes gives
-   numbers to open-source projects, which is for Nicole Roy to ask for. *Its terms are to be looked up.*
+8. **The USB-C port as a console:** the log and the monitor's commands in test builds, with `log_read` and `monitor_input`,
+   and in every build the console for programs (ADR 0106). The driver needs a USB number of ASPIS's own: `1209:0001` is
+   for private tests. pid.codes gives numbers to open-source projects. *Its terms are to be looked up.*
+9. **The unlock service** (ADR 0106), which would do under UEFI too, once ASPIS reads a keyboard there.
+10. **The watchdog and the panic region** on the Pi, which ADR 0082 plans.
 
 The bring-up is worth doing whether or not the loader lands. If it doesn't, nobody has to maintain it.
 
@@ -75,20 +77,13 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **A second serial port on the USB-C cable, as a console with a focus:** one program at a time gets what is typed,
-   and a key that no program sees gives the focus back. The controller has seven endpoints besides the first; a
-   port takes two.
-2. **An unlock service,** which asks for the store's passphrase once ASPIS runs, in place of the loader (ADR 0097
-   weighed it, and had no input for it). Storage waits until it has the key. What feeds it is a *source*, as
-   ASPIS calls whatever hands something in to a service: the console first. The loader then starts neither the SD
-   card nor the random number generator, which ASPIS starts again anyway, and needs no heap.
-3. **A key in the EEPROM as another source,** so that the Pi starts without a person: a stand-in for a key in OTP
+1. **A key in the EEPROM as a second way to unlock the store,** for [the unlock service](docs/aspis.md#the-passphrase), so that the Pi starts without a person: a stand-in for a key in OTP
    behind an enforced signed boot, and no protection from whoever has the board. The disk's format has the place
    for a second lock. *Untested:* that the EEPROM's settings keep a line of ours, that the bootloader doesn't print
    it, and that the reserved memory the loader sees (`0x7d` bytes, the settings' size) is their copy (`blconfig`).
-4. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
+2. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
    something that keeps ASPIS writing first, which nothing in the Pi's image does.
-5. **Later:** keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for
+3. **Later:** keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for
    speed when there is work ([why](docs/aspis.md#its-clocks-drop-after-a-minute)); ASPIS has power
    management open as D164. Until then the Pi runs slowly, which spares the Mac's battery.
 
