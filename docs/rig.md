@@ -181,8 +181,11 @@ stays in the Pi 400:**
 
 ```bash
 tools/install.sh build/aspis-test           # into the idle place, and starts it once: 40 s to "boot complete"
-tools/install.sh keep                       # makes that the normal one
+tools/install.sh keep                       # makes the other one the normal one, by hand
 ```
+
+- **ASPIS keeps itself:** 30 s after "boot complete" [its update program](aspis.md#an-upgrade-that-works-is-kept) makes a
+  system on trial the normal one, if it works.
 
 - **Until it is kept, any other start is the old system again.** The one-time start is a flag of the Pi's firmware
   (`tryboot`), which is in no file, and which the bootloader clears before it starts anything.
@@ -195,6 +198,8 @@ What starts when something is wrong, as tried on 2026-12-30:
 | What | Then |
 | --- | --- |
 | The new system hangs in its one start | the firmware's watchdog resets the board after 15 s, and the old one starts |
+| Our loader refuses the new system | it says why and resets the board, and the old one starts, 7 s later |
+| The new system is restarted before it is kept | the old one starts |
 | The new system's signature is wrong | recovery starts, and at the next reset the old one |
 | The normal system's signature is wrong | the other one starts |
 | Both are wrong | recovery starts, 10 s after the reset |
@@ -210,7 +215,9 @@ What starts when something is wrong, as tried on 2026-12-30:
 | The disk is open | 18.2 s |
 | "boot complete" | 19.8 s |
 
-- **The production build takes no commands,** so with that on the card only a replug without it gets the board back to USB.
+- **The production build starts from the card in 17 s,** and on a charger with no computer at the cable, as tried on
+  2026-12-30. It takes no commands, so with that on the card only a replug without it gets the board back to USB: take the
+  card out, plug the board into the hub, and put the card back after 10 s.
 - **A card without a boot partition may stay in:** the bootloader says "No bootable partitions" and goes on.
 - **`boot.img` is enough on its partition.** Raspberry Pi's documentation asks for a `start4.elf` beside it, and none is
   needed. `autoboot.txt` isn't signed: whoever has the card can choose an older system that we signed.

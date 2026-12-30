@@ -2,6 +2,7 @@
 # Puts a system on the card in the Pi 400, beside the one that it starts as normal:
 #   tools/install.sh build/aspis-test    writes it into the idle place, and starts it once
 #   tools/install.sh keep                makes the other system the normal one, and starts it
+# ASPIS keeps itself 30 s after "boot complete", if it works, and says so. keep is for what doesn't, such as bench.
 # Until it is kept, any other start is the old system again: after a hang, a crash, a reboot or a replug. The store
 # is one for both. The card has to be one of tools/card.py's. bench does the writing, and comes over USB.
 set -eu

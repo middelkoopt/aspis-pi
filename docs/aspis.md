@@ -128,7 +128,7 @@ first line:
 | 2.3 | **`unlock` runs,** and asks for the passphrase if the EEPROM has none |
 | 2.9-3.5 | `bootfb`, `names` and `time` run |
 | 9.8 | the disk is open, by the EEPROM's passphrase |
-| 11.4 | **storage has mounted its volume,** which it formats first if it is new; "boot complete: 8 entries" |
+| 11.4 | **storage has mounted its volume,** which it formats first if it is new; "boot complete: 9 entries" |
 
 [`tools/boot.sh`](../tools/boot.sh) shows the last boot so, on one screen.
 
@@ -214,6 +214,23 @@ only one so far.
 - **What is typed is shown by the program or not at all,** and cleared at each place that it goes through.
 
 *Not tried: the cable pulled while the port is open, a Mac that sleeps, another computer.*
+
+## An upgrade that works is kept
+
+The card has [two systems](rig.md#the-sd-card), and a new one is started once. The program `update` (ADR 0107, ours, proposed)
+makes it the normal one if it works:
+
+    firmware -> our loader -> boot information: partition 3, for one time -> update
+    the root server: "the node works" -> update -> one sector of the card, autoboot.txt
+
+- **"The node works"** is the root server's judgment (`crates/boot/src/works.rs`): the start is complete, no server has ended
+  since, each critical one has answered, and 30 s have passed. One end in that time, `restart` too, means another trial.
+- **`update` writes that sector alone,** and only if all of it is as expected. It opens the card only then, and nothing waits
+  for it. Its log says "on trial", then "kept", or why not.
+- **The card's driver has two clients, each with its own part of the card** (`crates/driver/src/blk.rs`): storage writes the
+  store's partition alone, and `update` only what is between the partition table and the store. An `open` or a failure of
+  one never costs the other a write without a word.
+- **Our loader waits for nobody during a trial:** if it can't go on, it resets the board, and the old system starts.
 
 ## Storage
 

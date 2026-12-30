@@ -81,10 +81,9 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
    [minimum version and a recovery system](#two-systems-on-a-card) for real.
 2. **A faster start still.** Of the 20 s the largest part is `unlock`'s, 7 s: how much of that is Argon2id, and how much
    the 288 MiB that it is lent, is to be measured first. Then the kernel's clearing of all RAM, 1.3 s.
-3. **A start on a charger,** with no computer at the cable, and the production build from the card.
-4. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
+3. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
    something that keeps ASPIS writing first, which nothing in the Pi's image does.
-5. **Later:** keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for
+4. **Later:** keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for
    speed when there is work ([why](docs/aspis.md#its-clocks-drop-after-a-minute)); ASPIS has power
    management open as D164. Until then the Pi runs slowly, which spares the Mac's battery.
 
@@ -117,36 +116,9 @@ Agreed with the human on 2026-12-30. An update program writes a new system into 
 started once, and makes it the normal one when it works. It goes into ASPIS as a proposed ADR (the next is 0107) that
 answers part of its open decision D146, for the Pi's table alone.
 
-**1. The card's driver splits the card** (done, on the branch `self-update`), so that storage and the update program both use it, each its own part.
-
-- **As it is:** `Disk` in `crates/driver/src/blk.rs` has one owner, one buffer, and two flags for writes that a failed disk
-  may have lost (`dirty`, `doubt`). `open` resets the disk and puts the last owner out. So a second client would end
-  storage's session, with its writes in doubt. And storage, which only wants its partition, may write the whole card.
-- **To be:** as many clients as the driver is made for, two on the Pi, each with its owner, buffer, flags and area. The
-  role of a grant says which one, as the console's does. `virtio-blk` stays with one client and the whole disk.
-- **The areas:** the driver finds the store's partition with `aspis-gpt`, the strict reader that storage and `unlock` use.
-  Storage writes that partition alone, and reads the partition table too. The update program reads and writes what is
-  between the table and the store. Nobody writes the table.
-- **`aspis.block` needs no change:** a write elsewhere is `out_of_range`.
-- **To take care of:** only the first `open` may reset the disk, or the second client's costs storage its writes. A reset
-  after a failure puts every client's writes since its last flush in doubt, not only those of the one who asked. A flush
-  is the whole card's, but clears only its caller's flag, which is the safe side. The tests are `crates/driver/tests/blk.rs`,
-  and QEMU's rows for storage have to pass unchanged.
-
-**2. The update program keeps a system that works.**
-
-- **"Works" is a rule of its own,** and not ADR 0082's "settled", which takes 500 s on the Pi (five times the longest
-  `liveness_ms`, `bootfb`'s 100 s) and answers another question. The start is complete, nothing has ended since, each
-  critical entry that is asked whether it answers has done so, and 30 s have passed: each is asked every 25 s at the least.
-- **Then it writes the choice,** one sector (`autoboot.txt`; `tools/card.py` and `bench/sd.c` have its place and its text), if
-  that is exactly as expected. It says in the log "on trial", and then "kept".
-- **Only a system on trial is kept,** and only a or b: after a failed trial the bootloader starts recovery with the trial's
-  flag still set (partition 1, `tryboot` 1).
-- **To decide: how it learns which system it is.** Our loader can read it in the firmware's device tree
-  (`/chosen/bootloader`: `partition`, `tryboot`). A new optional record of the boot information (ADR 0041), which the root
-  server hands on to this one entry, seems right.
-- **A system on trial must not change the store's format,** or the old one can't read it if the trial fails. There is one
-  format so far. The rule belongs in the ADR.
+**The first two parts are [built](docs/aspis.md#an-upgrade-that-works-is-kept):** the card's driver has a place for each of
+storage and the update program, and that program keeps a system that works. A system on trial must not change the store's
+format, or the old one can't read it (ADR 0107, rule 9): there is one format so far, and nothing checks this.
 
 **3. It takes a new system over the USB-C cable,** so that `tools/install.sh` needs neither `bench` nor `rpiboot`.
 
