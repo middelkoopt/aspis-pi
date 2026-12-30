@@ -42,7 +42,8 @@ board.
 
 - **It shares the UEFI stub's `elf.rs`, `root.rs` and `handoff.rs`,** where they are. So the line about the
   root server begins with "aspis stub".
-- **It has no secret and asks for none:** [the unlock service](#the-passphrase) does, once ASPIS runs.
+- **It asks for no passphrase:** [the unlock service](#the-passphrase) does, once ASPIS runs. If the EEPROM has one, the
+  loader hands that on, and clears its own copy.
 - **When it can't go on,** it says why, turns the watchdog off, and waits for Enter. Then it resets the board.
 - **Its device tree, memory map and page tables are tested on the Mac,** the first two with the crates
   the kernel reads them with (`tests/handover.rs`).
@@ -100,6 +101,12 @@ the kernel. Both do it with the same library, `aspis-unlock`.
 
 - **The passphrase is stored nowhere.** The key stays in the page while ASPIS runs, for storage's next run, and an orderly
   `reboot` or `poweroff` clears it.
+- **The board may keep the passphrase itself,** and then starts alone: a line `ASPIS_PASSPHRASE=` in the EEPROM's settings
+  ([how](rig.md#a-passphrase-in-the-eeprom)). The firmware leaves a copy of the settings in memory (`nvram@0` in its device
+  tree), the loader hands the line on behind the key's place in the page, and `unlock` tries it before it asks anybody. The
+  disk is open 14.5 s after the kernel's first line. A new disk is set up by a person alone.
+- **That protects a card that is taken alone,** as whoever has the board can read its EEPROM. It stands in for a key in OTP
+  behind an enforced signed boot, which would come the same way.
 - **Whoever comes to the port gets a fresh question:** what somebody else began to type is gone.
 - **`unlock` has no privileges:** it may read the disk, talk at the console and draw random numbers.
 - **Without a card** it isn't started, and neither is storage. *Tried in a model alone.*

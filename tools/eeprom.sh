@@ -4,6 +4,8 @@
 #   tools/eeprom.sh plain     one that starts anything
 # Then: tools/load.sh build/eeprom, and r at bench. The console says "BOOT-EEPROM: UPDATED", and the board
 # resets and waits on USB. If it has that bootloader already, bench runs.
+# PASSPHRASE='...' adds it to the settings, for ASPIS to open its store with by itself. Whoever has the board can
+# read it there: for a board and a store that are for tests, or whose card alone may be lost.
 # The bootloader flashes only what is newer than what it has, so build right before flashing. Neither writes
 # OTP. If a flash fails, an SD card does it whatever the EEPROM holds: docs/rig.md.
 # Makes the key, .secrets/dev.pem, if there is none. It is for development: its hash never goes in OTP.
@@ -32,6 +34,7 @@ mkdir -p $out
 # refused boot.img the bootloader's USB port is stuck until a reset: f, with no restarts allowed, is one.
 rpi-eeprom-config "$release" | grep -v '^BOOT_UART=\|^BOOT_ORDER=' >$out/boot.conf
 echo BOOT_UART=1 >>$out/boot.conf
+[ -z "${PASSPHRASE:-}" ] || printf 'ASPIS_PASSPHRASE=%s\n' "$PASSPHRASE" >>$out/boot.conf
 if [ "$1" = signed ]; then
 	printf 'BOOT_ORDER=0xf31\nMAX_RESTARTS=0\nSIGNED_BOOT=1\n' >>$out/boot.conf
 	update-pieeprom.sh -c $out/boot.conf -i "$release" -o $out/pieeprom.bin -k $key >$out/log 2>&1 ||

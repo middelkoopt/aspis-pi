@@ -2,7 +2,7 @@
 Where work stands on booting ASPIS on a Raspberry Pi 400 without UEFI.
 
 ## Status (2026-12-30)
-**In one night, on the branch `usb-commands` in `aspis/`,** `d5e0d117` to `df20d6ca`, on top of `rpi4-boot`, and all tried
+**In one night, on the branch `usb-commands` in `aspis/`,** `d5e0d117` to `832beeb0`, on top of `rpi4-boot`, and all tried
 on the board with the test build:
 
 - **The USB-C cable is two serial ports** ([how](docs/aspis.md#the-usb-console)): the log with the boot monitor's commands, and
@@ -10,8 +10,12 @@ on the board with the test build:
 - **An ASPIS that hangs or panics resets the board,** and the next boot has the report
   ([how](docs/aspis.md#when-aspis-hangs-or-panics)).
 - **The kernel's console is on the screen.** Whether its colors are right somebody has to look.
-- **ASPIS asks for the store's passphrase itself** ([how](docs/aspis.md#the-passphrase)), and the loader has no secret any more.
-  An agent reviewed it, and all nine of its findings are dealt with.
+- **ASPIS asks for the store's passphrase itself** ([how](docs/aspis.md#the-passphrase)), and the loader doesn't any more.
+- **The Pi starts without a person:** its EEPROM keeps the passphrase, and ASPIS tries that first.
+
+An agent reviewed the unlock service and the console. Its nine findings are dealt with, but for one part: whether a pasted
+passphrase leaves a copy in the memory of `unlock` or `usb-console` is only read, not searched for, as ADR 0097's test
+does in QEMU.
 
 **ASPIS's whole suite passed on `62252401`,** the commit with the screen, but for a point of style in `lint`.
 

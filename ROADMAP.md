@@ -77,10 +77,8 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 
 ## Steps
 
-1. **A key in the EEPROM as a second way to unlock the store,** for [the unlock service](docs/aspis.md#the-passphrase), so that the Pi starts without a person: a stand-in for a key in OTP
-   behind an enforced signed boot, and no protection from whoever has the board. The disk's format has the place
-   for a second lock. *Untested:* that the EEPROM's settings keep a line of ours, that the bootloader doesn't print
-   it, and that the reserved memory the loader sees (`0x7d` bytes, the settings' size) is their copy (`blconfig`).
+1. **A boot from the SD card,** so that the Pi needs no Mac at all: `boot.img` and `boot.sig` on a partition for the
+   bootloader, beside the store's. *Untested:* a signed boot from a card, and the bootloader with such a partition table.
 2. **A card that is taken out during a write,** on the board: what storage finds at the next start. It wants
    something that keeps ASPIS writing first, which nothing in the Pi's image does.
 3. **Later:** keyboard (behind PCIe and USB), network, USB storage from the Zero, a TPM. And a service that asks the firmware for

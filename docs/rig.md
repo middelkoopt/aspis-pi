@@ -112,6 +112,18 @@ The console says `BOOT-EEPROM: UPDATED`, and the board resets and waits on USB a
 
 *Not tried: a signed boot from an SD card.*
 
+### A passphrase in the EEPROM
+
+Our Pi 400 has one since 2026-12-30, so that [ASPIS opens its store by itself](aspis.md#the-passphrase):
+
+```bash
+PASSPHRASE='bench otter violin candle' tools/eeprom.sh signed    # without it, one that keeps none
+tools/load.sh build/eeprom                                       # then reboot at ASPIS, or r at bench
+```
+
+- **The bootloader keeps the line and prints it nowhere,** also with `BOOT_UART=1`.
+- **To see ASPIS ask a person,** flash the bootloader without it.
+
 ### Bench
 
 [`bench/`](../bench) is a program that runs in place of ASPIS, to learn a device before its driver is
