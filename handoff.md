@@ -41,7 +41,11 @@ None.
    host before heavy work" to "Changing `main`", and "Writing conventions"; and what the item chosen below names.
 2. Report what you read, what you skipped and why, and what you take the task to be; wait for the human's go-ahead.
    They are learning ASPIS and the Pi's boot: say what each part is for.
-3. **A pull request.** Nicole Roy has seen a picture of the screen and is interested. The human wants to plan it in this
+3. **First the whole suite on `self-update`,** which the human agreed to: `df -h .` shows 20 GB free or more,
+   `git -C aspis checkout --detach self-update`, then `tools/suite.sh` in the background, for two hours. Nothing else that
+   builds runs beside it. If all of it passes, say so above, and `git -C aspis checkout usb-commands`. A failure that is
+   hard to understand goes back to the session of 2026-12-30, which wrote this code: tell the human.
+4. **Then a pull request.** Nicole Roy has seen a picture of the screen and is interested. The human wants to plan it in this
    session: what goes in, in which pieces, and what they ask Nicole first. ASPIS wants one change for each pull request, and
    the starting without UEFI needs edits to its accepted ADRs 0006 and 0041 ([the pieces](ROADMAP.md#upstream)). Pushing,
    the sign-off of each commit, and every word to Nicole are the human's.
