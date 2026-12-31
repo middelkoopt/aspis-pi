@@ -17,7 +17,7 @@ over the USB-C cable alone, by `tools/rpi4/install.py` in ASPIS's tree. A new sy
 **She pushes to our branches too** (two commits on `rpi4`): fetch first, and build on top of hers. A force-push, as after a rebase
 that she asks for, needs the human's yes each time.
 
-**Tested:** her CI passed all of #96 (`a9407b25`), #98 and #99 as it was at `f3f10912`. On `65058b1c` it waits for her approval. There
+**Tested:** her CI passed all of #96 at `a9407b25`, #98 and #99 as it was at `f3f10912`. On `65058b1c` it waits for her approval. There
 the whole lint, the tests of the packages around the change, an hour of `sdcard-answers` and a boot on the Pi 400 passed,
 with and without a card.
 
@@ -25,7 +25,7 @@ with and without a card.
 `usb-console`.
 
 **Checkouts:** `aspis/` is on `rpi4-usb`, and the worktree `build/aspis-sd` is on `pi4-boot`. `rpi4-usb`
-is what #96 has and one commit more, with the small points of her review, which isn't pushed. [What to mind with two](docs/building.md#aspis).
+is what #96 has (`58a56743`), with the small points of her review. [What to mind with two](docs/building.md#aspis).
 
 Signed boot is on for the Pi 400, and no OTP is written ([signed boot](docs/rig.md#signed-boot)).
 
