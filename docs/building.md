@@ -85,6 +85,8 @@ shard stops at the first test file that fails, and leaves out the rest: run it a
   and some tests have time limits. `caffeinate -is` before the command keeps the Mac awake.
 - **What boots in QEMU:** [`tools/qemu.sh`](../tools/qemu.sh)` test --qemu --shard 1/3`, to `3/3`, 17 to 25
   minutes each; or [single rows](#one-boot-in-qemu). ASPIS's CI runs them on every pull request.
+- **Disk:** begin with 45 GB free. A run writes some 35 GB, and `tools/suite.sh` stops a part at less than 8.
+  `aspis/target/debug/incremental`, the compiler's cache, is safe to delete, and grows to 18 GB.
 
 ### Fuzzing one target
 

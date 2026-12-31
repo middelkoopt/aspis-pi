@@ -7,7 +7,9 @@ opened by the passphrase in the EEPROM, two systems and a recovery system on the
 [keeps itself](docs/aspis.md#an-upgrade-that-works-is-kept) if it works. The production build does it too, in 17 s, and on a
 charger with no computer.
 
-**Four branches of ASPIS, each on top of the one before, on a `main` that hasn't moved;** only the first is on the human's fork:
+**Four branches of ASPIS, each on top of the one before, on `main` as of `5779efe`;** only the first is on the human's fork.
+`main` is 21 commits further (`cf222520`), and a merge conflicts in two documents alone: `docs/design/call-language.md` and
+`fuzz/README.md`, by a dry run.
 
 | Branch | Has |
 | --- | --- |
@@ -18,9 +20,8 @@ charger with no computer.
 
 The worktree `build/aspis-sd` is on `self-update`, and the board runs it: `ASPIS=build/aspis-sd tools/aspis.sh test`.
 
-**ASPIS's whole suite passed on `sd-boot`** (`634272ef`) on 2026-12-30, all eleven parts. On `self-update` the tests of the
-packages it changes passed, and for its first half `host3`, `lint` and 34 rows of QEMU. **The whole suite on `self-update`
-is due:** `git -C aspis checkout --detach self-update`, then `tools/suite.sh`, with 20 GB free.
+**ASPIS's whole suite passed on `self-update`** (`349a1fd1`) on 2026-12-30, all eleven parts, the three of QEMU in a second
+run, as the disk was nearly full in the first.
 
 **Not run:** whether a pasted passphrase leaves a copy in the memory of `unlock` or `usb-console`, which is only read and not
 searched for, as ADR 0097's test does in QEMU; ASPIS's CI with the Pi's files (`tools/ci/reproducible.sh`), and its nightly with
@@ -41,11 +42,7 @@ None.
    host before heavy work" to "Changing `main`", and "Writing conventions"; and what the item chosen below names.
 2. Report what you read, what you skipped and why, and what you take the task to be; wait for the human's go-ahead.
    They are learning ASPIS and the Pi's boot: say what each part is for.
-3. **First the whole suite on `self-update`,** which the human agreed to: `df -h .` shows 20 GB free or more,
-   `git -C aspis checkout --detach self-update`, then `tools/suite.sh` in the background, for two hours. Nothing else that
-   builds runs beside it. If all of it passes, say so above, and `git -C aspis checkout usb-commands`. A failure that is
-   hard to understand goes back to the session of 2026-12-30, which wrote this code: tell the human.
-4. **Then a pull request.** Nicole Roy has seen a picture of the screen and is interested. The human wants to plan it in this
+3. **A pull request.** Nicole Roy has seen a picture of the screen and is interested. The human wants to plan it in this
    session: what goes in, in which pieces, and what they ask Nicole first. ASPIS wants one change for each pull request, and
    the starting without UEFI needs edits to its accepted ADRs 0006 and 0041 ([the pieces](ROADMAP.md#upstream)). Pushing,
    the sign-off of each commit, and every word to Nicole are the human's.
