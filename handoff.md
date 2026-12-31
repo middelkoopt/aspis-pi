@@ -25,7 +25,7 @@ with and without a card.
 `usb-console`.
 
 **Checkouts:** `aspis/` is on `rpi4-usb`, and the worktree `build/aspis-sd` is on `pi4-boot`. `rpi4-usb`
-is what #96 has. [What to mind with two](docs/building.md#aspis).
+is what #96 has and one commit more, with the small points of her review, which isn't pushed. [What to mind with two](docs/building.md#aspis).
 
 Signed boot is on for the Pi 400, and no OTP is written ([signed boot](docs/rig.md#signed-boot)).
 

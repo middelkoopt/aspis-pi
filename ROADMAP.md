@@ -36,12 +36,8 @@ the loader, `rng200` and the SD card first, then the rest once she says that `ma
 3. **`unlock`'s decisions,** when it asks, begins again or takes a kept passphrase, move from the program to `crates/unlock`, with
    host tests. It fills no page for the key service yet, which she wants to look at together.
 4. **`usb-console` is critical only until the disk is unlocked.** We offered to leave that rule in the root server to her.
-5. **`tools/rpi4`:** `card.py` takes only removable media; the README says how to set and remove a kept passphrase, and that
-   without `SIGNED_BOOT=1` whoever changes the card and puts it back can read it; `bench.c` names a `tools/eeprom.sh` that isn't there.
-6. **ADR 0111 says that protection against older versions is missing,** and has to come before the first production release on a Pi.
-7. **Smaller:** the loader hands over no kernel symbols, so a panic has bare offsets (ADR 0061, rule 2); what the Pi leaves out is
-   listed twice (`xtask/src/programs.rs`, `tools/boot-manifest/src/entries/mod.rs`); a sentence on TinyUSB and Linux in
-   `usb_serial.rs`, `bench/usb.c` and `bench/sd.c`, that no code is from there.
+5. **Smaller:** the loader hands over no kernel symbols, so a panic has bare offsets (ADR 0061, rule 2); what the Pi leaves out is
+   listed twice (`xtask/src/programs.rs`, `tools/boot-manifest/src/entries/mod.rs`).
 
 **Of our own,** for after that:
 
