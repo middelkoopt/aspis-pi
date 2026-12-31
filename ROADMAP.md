@@ -21,31 +21,39 @@ Planned, not built. Facts marked *untested* come from documentation or source on
 
 What is ASPIS's goes on branches of ASPIS, in `aspis/`, written to its rules from the start: host tests,
 no panic on bad input, little `unsafe`, repeatable builds. This repo keeps the rig, the boot image, the
-board tests and our working notes. We build what we think ASPIS should have; at the end the human offers it, for
-Nicole Roy to pick from. So each part is a change that can be taken or left by itself:
+board tests and our working notes. Nicole Roy takes the work in parts ([where it stands](handoff.md)):
+the loader, `rng200` and the SD card first, then the rest once she says that `main` is ready.
 
-1. **The tests in QEMU take a newer QEMU's file name:** a commit on `rpi4-boot`, which stands by itself
-   (`37576620`). Before it is offered, the whole set of boots runs on Homebrew's QEMU.
-2. **The kernel reads addresses through a bus's `ranges`,** so that it takes the Pi's own `/soc`. ASPIS's
-   plan for the Pi 4 (its chunk C63) meets the same tree under UEFI, so this changes no decision.
-3. **A boot without UEFI:** the edits of its ADRs 0006 and 0041, with the drivers to show for it.
-4. **The loader,** with the code it shares with the UEFI stub moved to a crate of its own.
-5. **The drivers.** `rng200` is of use under UEFI too, once ASPIS finds devices under `/soc`: its device
-   manager looks only at children of `/`. With it go edits to ADR 0075 (the list of drivers) and ADR
-   0076 (what is still open for the Pi 4). `emmc2` was written from version 3 of the SD Association's
-   specifications, read from mirrors: check it against the
-   [current ones](https://www.sdcard.org/downloads/pls/), whose terms the human has to accept.
-6. **Storage refuses another disk than its own:** a commit that stands by itself.
-7. **One image for every machine:** storage has to take the disk of whichever driver the machine has. An
-   entry's grants and waits name one manager, in `crates/boot/src/plan.rs` and `check.rs`, which the root
-   server runs. It ends the Pi's image of its own (ADR 0037, rule 6).
-8. **The USB-C port as a console:** the log and the monitor's commands in test builds, with `log_read` and `monitor_input`,
-   and in every build the console for programs (ADR 0106). The driver needs a USB number of ASPIS's own: `1209:0001` is
-   for private tests. pid.codes gives numbers to open-source projects. *Its terms are to be looked up.*
-9. **The unlock service** (ADR 0106), which would do under UEFI too, once ASPIS reads a keyboard there.
-10. **The watchdog and the panic region** on the Pi, which ADR 0082 plans.
+**What the later parts need,** by her review on [#96](https://github.com/nckroy/ASPIS/pull/96), each checked in the code:
 
-The bring-up is worth doing whether or not the loader lands. If it doesn't, nobody has to maintain it.
+1. **A trial that is kept has to work.** She wants it kept once the node has settled (ADR 0082, rule 8), some 8 minutes, not
+   after 30 s (`crates/boot/src/works.rs`). `settled.rs` also counts a start that isn't complete and where nothing moves any
+   more, so it has to be both: complete, and settled. A critical entry that never started counts as fine today
+   (`answers_since` in `crates/boot/src/plan.rs`, `State::Idle => true`) and has to count as a failure. `tools/rpi4/install.py`
+   waits a minute for "kept", and then has to wait longer.
+2. **A trial on a node that restarted too often** waits for a person (`reboot` in `programs/root-server/src/boot.rs`, by the
+   limit in `crates/boot/src/reboots.rs`), and has to fall back. `reboot usb` sets that count to 0, so `install.py` never meets it.
+3. **`unlock`'s decisions,** when it asks, begins again or takes a kept passphrase, move from the program to `crates/unlock`, with
+   host tests. It fills no page for the key service yet, which she wants to look at together.
+4. **`usb-console` is critical only until the disk is unlocked.** We offered to leave that rule in the root server to her.
+5. **`tools/rpi4`:** `card.py` takes only removable media; the README says how to set and remove a kept passphrase, and that
+   without `SIGNED_BOOT=1` whoever changes the card and puts it back can read it; `bench.c` names a `tools/eeprom.sh` that isn't there.
+6. **ADR 0111 says that protection against older versions is missing,** and has to come before the first production release on a Pi.
+7. **Smaller:** the loader hands over no kernel symbols, so a panic has bare offsets (ADR 0061, rule 2); what the Pi leaves out is
+   listed twice (`xtask/src/programs.rs`, `tools/boot-manifest/src/entries/mod.rs`); a sentence on TinyUSB and Linux in
+   `usb_serial.rs`, `bench/usb.c` and `bench/sd.c`, that no code is from there.
+
+**Of our own,** for after that:
+
+- **The kernel reads addresses through a bus's `ranges`,** so that it takes the Pi's own `/soc`. ASPIS's
+  plan for the Pi 4 (its chunk C63) meets the same tree under UEFI, so this changes no decision.
+- **One image for every machine:** storage has to take the disk of whichever driver the machine has. An
+  entry's grants and waits name one manager, in `crates/boot/src/plan.rs` and `check.rs`, which the root
+  server runs. It ends the Pi's image of its own (ADR 0037, rule 6).
+- **A USB number of ASPIS's own** for the console: `1209:0001` is for private tests. pid.codes gives numbers to open-source
+  projects. *Its terms are to be looked up.*
+- **`emmc2` against the SD Association's [current specifications](https://www.sdcard.org/downloads/pls/),** whose terms the human has
+  to accept: it was written from version 3, read from mirrors.
 
 ## Trust
 
@@ -113,12 +121,12 @@ Firmware-A, loader, kernel and programs, under one signature. What isn't built:
 ## ASPIS updates itself
 
 Agreed with the human on 2026-12-30. An update program writes a new system into the idle place while the node runs, has it
-started once, and makes it the normal one when it works. It goes into ASPIS as a proposed ADR (the next is 0107) that
+started once, and makes it the normal one when it works. It goes into ASPIS as its proposed ADR 0111, which
 answers part of its open decision D146, for the Pi's table alone.
 
 **The first two parts are [built](docs/aspis.md#an-upgrade-that-works-is-kept):** the card's driver has a place for each of
 storage and the update program, and that program keeps a system that works. A system on trial must not change the store's
-format, or the old one can't read it (ADR 0107, rule 9): there is one format so far, and nothing checks this.
+format, or the old one can't read it (ADR 0111, rule 9): there is one format so far, and nothing checks this.
 
 **3. It takes a new system over the USB-C cable,** so that `tools/install.sh` needs neither `bench` nor `rpiboot`.
 

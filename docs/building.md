@@ -1,6 +1,6 @@
 # Building
 
-> Last verified: 2026-12-28, on a Mac (M1); what `tools/` builds 2026-12-29
+> Last verified: 2026-12-31, on a Mac (M1)
 
 Homebrew: `aarch64-elf-gcc`, `make` (as `gmake`), `rustup`, `rpiboot`, `mtools`, `tio`, `tmux`,
 `dtc`; for ASPIS's boots in QEMU also `qemu`, `docker` and `colima`. Everything built goes in `build/`,
@@ -44,7 +44,7 @@ with a `.got`: declare the symbols in it hidden.
 
 ## ASPIS
 
-Our clone is `aspis/`, in this folder and ignored by its git, on the branch `rpi4-boot`:
+Our clone is `aspis/`, in this folder and ignored by its git, on the branch `rpi4-usb`, which is what pull request #96 has:
 
 ```bash
 git clone https://github.com/middelkoopt/ASPIS aspis    # the human's fork; nckroy/ASPIS is upstream
@@ -70,6 +70,9 @@ cargo clippy --locked --release -p aspis-rpi4 --features loader --bins --target 
 ```
 
 - **Run cargo inside `aspis/`,** or `rustup` doesn't see the pinned version and installs the newest.
+- **Give each checkout a build folder of its own.** With one `CARGO_TARGET_DIR` for two worktrees, cargo tests one branch's code with
+  the other's tests, and both passes and failures mean nothing.
+- **In `fuzz/`, `CARGO_TARGET_DIR=$PWD/build/fuzz/target-host`** for a plain `cargo test`: it would write 5 GB into `fuzz/target` otherwise.
 - **Never build a copy of the tree into `aspis/target/`.** The generator of the interfaces keeps the path of
   the tree that it was built in. Once that is gone, `aspis_interfaces` lacks modules: `cargo clean -p
   aspis-interfaces`, with the same `CARGO_TARGET_DIR`, helps.
@@ -127,7 +130,8 @@ A row takes about a minute, and a few minutes more when something has to be buil
   within its 10 s. The script keeps two cores busy meanwhile.
 - **GRUB has to be there once,** in `aspis/build/grub/`, and is built in Docker: `colima start`, then in
   `aspis/`, with the same `PATH`, `cargo xtask grub`, then `colima stop`.
-- **Homebrew's QEMU does,** though ASPIS pins another version.
+- **Homebrew's QEMU does,** 11.2, though ASPIS pins 11.1.3: only from `552364f5` on, which knows the firmware's file by its new name. An
+  older branch stops at its first boot.
 - **What they are good for here:** the drivers of QEMU's devices, and whatever a change moves in code
   that the Pi's drivers share with them. Nothing in QEMU has the Pi's devices.
 

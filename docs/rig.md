@@ -1,8 +1,8 @@
 # The rig
 
-A Pi 400 powered, loaded and listened to from one Mac.
+A Pi 400 powered, loaded and listened to from one Mac. A Pi 4 Model B does in its place.
 
-> Last verified: 2026-12-30
+> Last verified: 2026-12-31
 
 - **A powered USB-C hub** on the Mac charges it, and has the Pi 400 and the serial adapter on it. Loads take
   as long as without it. The Mac's own two ports do too, but then nothing charges it.
@@ -13,6 +13,7 @@ A Pi 400 powered, loaded and listened to from one Mac.
 - **Watch:** [`tools/console.sh`](../tools/console.sh) (leave with Ctrl-b, d); logged to
   `build/pi400.log`. What is typed there reaches the Pi 400; from a script,
   `tmux send-keys -t pi400 r`.
+- **After a restart of the Mac** the console is gone, and nothing is logged until `tools/console.sh` runs again.
 - **Which port:** any. The PiUART's name changes with it (such as `/dev/cu.usbserial-1130`), and `console.sh`
   takes the first there is. One that runs keeps its name: after a move,
   `tmux kill-session -t pi400` and start it again.
@@ -184,6 +185,16 @@ tools/install.sh build/aspis-test           # into the idle place, and starts it
 tools/install.sh keep                       # makes the other one the normal one, by hand
 ```
 
+**Without the PiUART,** ASPIS's own `tools/rpi4/install.py` does the same over the USB-C cable alone, in 68 s:
+
+```bash
+cd aspis
+export PATH=/opt/homebrew/opt/rustup/bin:$PATH                   # brew's rustup isn't on the PATH
+export SIGN_KEY=../.secrets/dev.pem USBBOOT=~/src/usbboot        # for a board that asks for signatures
+tools/rpi4/build.sh test
+tools/rpi4/install.py build/rpi4/aspis-test
+```
+
 - **ASPIS keeps itself:** 30 s after "boot complete" [its update program](aspis.md#an-upgrade-that-works-is-kept) makes a
   system on trial the normal one, if it works.
 
@@ -224,7 +235,8 @@ What starts when something is wrong, as tried on 2026-12-30:
 - **`EEPROM=` with [`tools/bootimg.sh`](../tools/bootimg.sh) makes a system that brings new settings for the EEPROM:** the
   board flashes them at its first start from the card. The card then has the settings too, with the passphrase in them,
   until the next system is installed.
-- **Our two cards** are labeled: card 1 has the layout above, and card 4 has `bench`, alone in a small partition.
+- **Our two cards** are labeled, and both have the layout above. **One card starts a Pi 400 and a Pi 4 Model B:** the store goes with it, and a
+  board without the passphrase in its EEPROM asks for it.
   The Pi reads both at 11.7 MB/s once [its clocks have dropped](aspis.md#its-clocks-drop-after-a-minute).
 
 ## The Zero 2 W

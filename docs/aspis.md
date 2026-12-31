@@ -3,7 +3,7 @@
 What a loader must know, read from ASPIS's source at `5779efe`, and the loader we have. Paths are in
 `aspis/`, our clone; ADRs are its decision records, `docs/decisions/`.
 
-> Last verified: 2026-12-28; the loader, the test build and the consoles on the board 2026-12-30
+> Last verified: 2026-12-28; the loader, the test build and the consoles on two boards 2026-12-31
 
 ## What it is
 
@@ -25,7 +25,7 @@ Rust's memory safety.
 
 ## Our loader
 
-`boot/rpi4` in the clone, on the branch `rpi4-boot`; `src/main.rs` says how it works. It carries the
+`boot/rpi4` in the clone, on the branch `rpi4`; `src/main.rs` says how it works. It carries the
 kernel, and the SHA-512 of the initial image, which the Pi's firmware loads beside it. It refuses an
 image that doesn't match, and no build of it waives that: one changed byte is enough, as tried on the
 board.
@@ -89,7 +89,7 @@ board.
 ### The passphrase
 
 ASPIS's store is always encrypted, and a person types its passphrase at each start (ADR 0097). **On the Pi a program of
-ASPIS's asks, once it runs:** the unlock service, `programs/unlock` (ADR 0106, ours). Under UEFI the boot stub asks, before
+ASPIS's asks, once it runs:** the unlock service, `programs/unlock` (ADR 0110, ours). Under UEFI the boot stub asks, before
 the kernel. Both do it with the same library, `aspis-unlock`.
 
     the person <-> the Mac's serial port <-> usb-console (the driver, with the focus) <-> unlock -> a page -> storage
@@ -113,6 +113,9 @@ the kernel. Both do it with the same library, `aspis-unlock`.
 - **Without a card** it isn't started, and neither is storage. *Tried in a model alone.*
 
 ## How far ASPIS gets on a Pi 400
+
+**A Pi 4 Model B does the same,** as tried on 2026-12-30 on a Rev 1.5 with 2 GB: from the same card, with the same images, up to an open
+store, a picture, and a reset by the watchdog after a panic.
 
 Four cores, and the root server, which goes on past what the board lacks. Seconds after the kernel's
 first line:
@@ -205,7 +208,7 @@ The cable that powers the board is two serial ports of the Mac in the test build
 
 #### The console
 
-Programs talk to a person there, one at a time (`aspis.console`, ADR 0106; `crates/driver/src/console.rs`). `unlock` is the
+Programs talk to a person there, one at a time (`aspis.console`, ADR 0110; `crates/driver/src/console.rs`). `unlock` is the
 only one so far.
 
 - **One program has the focus:** it alone gets what is typed. Control-] takes the focus back from any of them, and then a
@@ -217,7 +220,7 @@ only one so far.
 
 ## An upgrade that works is kept
 
-The card has [two systems](rig.md#the-sd-card), and a new one is started once. The program `update` (ADR 0107, ours, proposed)
+The card has [two systems](rig.md#the-sd-card), and a new one is started once. The program `update` (ADR 0111, ours, proposed)
 makes it the normal one if it works:
 
     firmware -> our loader -> boot information: partition 3, for one time -> update
@@ -357,6 +360,9 @@ An SD Host Controller 3.0, as the SD Association specifies it (Part A2). Read wi
   own interrupts, and nothing is even pending until the kernel turns it on.
 - **The card stays at 3.3 V,** so 50 MHz is the most. The switches of its power and of 1.8 V are on the
   VideoCore's GPIO expander, which only its firmware reaches.
+- **The answer to the command that ends a transfer of several sectors** (Auto CMD12) is in the last response word, `0x1c`: `0xc00` after a
+  write and `0xb00` after a read, the card's place at that moment. It is there at the first look after "transfer complete", 300
+  times of 300 on 2026-12-31. A card may say an error there and nowhere else.
 - **The kernel offers no DMA here:** it knows a device by its place on PCIe (ADR 0075, rule 3). So the
   processor copies, 32 bits at a time:
 
