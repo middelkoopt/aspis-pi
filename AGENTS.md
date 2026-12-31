@@ -154,7 +154,10 @@ fact. Lead with how a thing works, then the facts it rests on; keep evidence
   units split by purpose, not one per edit.
 - Stage only the paths you changed; others may be working in the same tree.
   Read `git diff --cached --stat` before committing.
-- The human pushes; commit locally and say which branches are ready to push.
+- **Pushing to ASPIS's repository, by the human's fork, and posting there are yours once the human has approved that
+  step,** and the exact text of what goes to somebody else (`gh` is logged in as them). This repo the human pushes.
+- **Before a pull request, boot the images of the exact commit on a board.** That counts for more than the
+  tests in QEMU and the fuzzing, which nothing of the Pi's is in.
 - Anything that can destroy work you didn't write (`reset --hard`, `clean`,
   force-push, deleting an unmerged branch) waits for the human.
 
@@ -202,5 +205,5 @@ owns it.
 - **Signing keys never go in git** (`*.pem` is ignored); one lost after its hash is in OTP makes
   the board useless.
 - **ASPIS belongs to Nicole Roy.** `aspis/` is our clone, ignored by this repo's git, and follows its
-  own `CLAUDE.md`; it pushes to the human's fork alone. Issues, pull requests and the
-  `Signed-off-by:` line are the human's. See [`ROADMAP.md`](ROADMAP.md#upstream).
+  own `CLAUDE.md`; it pushes to the human's fork alone, where she pushes too: fetch first. The
+  `Signed-off-by:` line is the human's to allow. See [`ROADMAP.md`](ROADMAP.md#upstream).

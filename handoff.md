@@ -1,56 +1,53 @@
 # aspis-pi Handoff
-Where work stands on booting ASPIS on a Raspberry Pi 400 without UEFI.
+Where work stands on booting ASPIS on a Raspberry Pi 4 and 400 without UEFI.
 
-## Status (2026-12-30)
-**The Pi 400 starts ASPIS from its SD card in 20 s, and upgrades safely** ([how](docs/rig.md#the-sd-card)): signed, its store
-opened by the passphrase in the EEPROM, two systems and a recovery system on the card. A new system is tried once, and
-[keeps itself](docs/aspis.md#an-upgrade-that-works-is-kept) if it works. The production build does it too, in 17 s, and on a
-charger with no computer.
+## Status (2026-12-31)
+**ASPIS starts from an SD card on the Pi 400 and on a Pi 4 Model B** ([how](docs/rig.md#the-sd-card)), and takes an upgrade
+over the USB-C cable alone, by `tools/rpi4/install.py` in ASPIS's tree. A new system is tried once, and
+[keeps itself](docs/aspis.md#an-upgrade-that-works-is-kept) if it works.
 
-**Four branches of ASPIS, each on top of the one before, on `main` as of `5779efe`;** only the first is on the human's fork.
-`main` is 21 commits further (`cf222520`), and a merge conflicts in two documents alone: `docs/design/call-language.md` and
-`fuzz/README.md`, by a dry run.
+**Nicole Roy has reviewed the work and takes it in parts.** Starting without UEFI is accepted. Three pull requests:
 
-| Branch | Has |
-| --- | --- |
-| `rpi4-boot` | the loader, `rng200`, `emmc2`, the log on the USB-C port |
-| `usb-commands` | the console and the unlock service, the watchdog with the panic region, the picture on the screen |
-| `sd-boot` | the faster start, and `reboot usb` with `aspis.watchdog` 1.1, not published |
-| `self-update` | the split card and the update program, with the proposed ADR 0107 |
+| Pull request | Branch | Is |
+| --- | --- | --- |
+| [#96](https://github.com/nckroy/ASPIS/pull/96), a draft | `rpi4` | all of it, open as the whole picture. Her review and decisions are in its comments |
+| [#98](https://github.com/nckroy/ASPIS/pull/98), merged | `pi4-small` | two small fixes that stand by themselves |
+| [#99](https://github.com/nckroy/ASPIS/pull/99) | `pi4-boot` | part 1: the loader, `rng200`, the SD card. She merges it once the firmware's watchdog is turned off on every way into the kernel |
 
-The worktree `build/aspis-sd` is on `self-update`, and the board runs it: `ASPIS=build/aspis-sd tools/aspis.sh test`.
+**She pushes to our branches too** (two commits on `rpi4`): fetch first, and build on top of hers. #99 needs a rebase onto `main`, and so one
+force-push that the human allows.
 
-**ASPIS's whole suite passed on `self-update`** (`349a1fd1`) on 2026-12-30, all eleven parts, the three of QEMU in a second
-run, as the disk was nearly full in the first.
+**Tested:** the whole suite passed on #96 at `c6be86ec`, and on #99 at `f3f10912`, whose boots in QEMU ran together with #98: Homebrew's
+QEMU 11.2 needs the file name from there. #99 also had its hour of `sdcard-answers`, without a finding, and starts on the
+Pi 400. On #98 alone the tests of `aspis-storage` and `xtask` passed.
 
-**Not run:** whether a pasted passphrase leaves a copy in the memory of `unlock` or `usb-console`, which is only read and not
-searched for, as ADR 0097's test does in QEMU; ASPIS's CI with the Pi's files (`tools/ci/reproducible.sh`), and its nightly with
-a twelfth fuzz shard; an hour of `sdcard-answers` and of `usb-requests` on the last code, as `crates/driver` has changed since.
+**Not run:** model checking, all fuzz targets, the ABNF differential and `tools/ci/reproducible.sh`; an hour of `usb-requests` on
+the last code; whether a pasted passphrase leaves a copy in the memory of `unlock` or `usb-console`.
 
-**`rpi4-boot` is ready to push** up to `66ea4c93`; the human's fork has it up to `627e25a0`. Of its commits only
-`40686139` and `2a3cede9` have a `Signed-off-by:` line; ASPIS's CI wants one on each.
+**Checkouts:** `aspis/` is on `rpi4-usb`, and the worktree `build/aspis-sd` is on `pi4-boot`. `rpi4-usb`
+is what #96 has. Each checkout needs a `CARGO_TARGET_DIR` of its own: with one for two of them, cargo tests one
+branch's code with the other's tests.
 
-Signed boot is on, and no OTP is written ([signed boot](docs/rig.md#signed-boot)).
+Signed boot is on for the Pi 400, and no OTP is written ([signed boot](docs/rig.md#signed-boot)).
 
 ## Open decisions
-None.
+- **Docs:** `docs/aspis.md`, `docs/building.md` and `ROADMAP.md` name branches that are gone and ADRs 0106 and 0107, which are
+  0110 and 0111 now — bring them up to date, with what the Pi 4 showed and `tools/rpi4` in place of our copies.
 
 ## Next session
-1. Read [`docs/index.md`](docs/index.md), then in full [`docs/aspis.md`](docs/aspis.md) and
-   [`docs/rig.md`](docs/rig.md); of [`docs/building.md`](docs/building.md) the part on ASPIS; of
-   [`ROADMAP.md`](ROADMAP.md) "Trust", "Upstream" and "Steps". In `aspis/`: `git status`, `CLAUDE.md` from "Check the
-   host before heavy work" to "Changing `main`", and "Writing conventions"; and what the item chosen below names.
+1. Read [`docs/index.md`](docs/index.md), then in full [`docs/aspis.md`](docs/aspis.md) and [`docs/rig.md`](docs/rig.md); the
+   comments on #96, #98 and #99; and in `aspis/` `CLAUDE.md` from "Check the host before heavy work" to "Changing `main`".
 2. Report what you read, what you skipped and why, and what you take the task to be; wait for the human's go-ahead.
    They are learning ASPIS and the Pi's boot: say what each part is for.
-3. **A pull request.** Nicole Roy has seen a picture of the screen and is interested. The human wants to plan it in this
-   session: what goes in, in which pieces, and what they ask Nicole first. ASPIS wants one change for each pull request, and
-   the starting without UEFI needs edits to its accepted ADRs 0006 and 0041 ([the pieces](ROADMAP.md#upstream)). Pushing,
-   the sign-off of each commit, and every word to Nicole are the human's.
+3. **Answer what Nicole and her CI say** on #98 and #99.
+4. **The later parts, once she says that `main` is ready:** the USB log and watchdog, the console and unlock service, updates, and
+   the card tools and bench. Her list for them is in her two comments on #96. Of our own: a trial is kept once the start is
+   complete and has settled, for which `install.py` has to wait some 8 minutes instead of one.
+5. **Protection against an older system** isn't wanted now, and is due before the first production release on a Pi. ADR 0111 is to
+   say that it is missing.
 
-The bench: the PiUART and the Pi 400 on the USB hub, the Mac on its charger, and a screen on the Pi 400. **Card 1 is
-in its slot, and it runs ASPIS's test build from there.** `tools/run.sh` and `tools/install.sh` work with it in.
-`tools/usb.py` types at its two ports. The EEPROM
-keeps the store's passphrase ([how](docs/rig.md#a-passphrase-in-the-eeprom)). **The board refuses anything unsigned:**
-before another use of it, flash the plain bootloader ([how](docs/rig.md#signed-boot)). Card 1's store is for
-tests alone, with the passphrase `bench otter violin candle`. Card 4, with `bench`, is out, and free to be erased. Card 1 has the test build as
-system a, the normal one, and the production build as b. The Zero is off.
+The bench: the PiUART and the Pi 400 on the USB hub, the Mac on its charger. **Card 1 is in the Pi 400 and has the test build of
+`a9407b25` in both places.** Its store is for tests alone, with the passphrase `bench otter violin candle`, which the Pi 400's
+EEPROM keeps ([how](docs/rig.md#a-passphrase-in-the-eeprom)). **The Pi 400 refuses anything unsigned:** `SIGN_KEY` and `USBBOOT` for
+the scripts in `tools/rpi4`. **Card 4 has ASPIS too,** unsigned, with a store and the same passphrase, and is in the Pi 4, which is
+shut down and goes back into service. Its EEPROM is as it was. The Zero is off.
