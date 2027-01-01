@@ -3,14 +3,15 @@
 > Last verified: 2026-12-31, on a Mac (M1)
 
 Homebrew: `aarch64-elf-gcc`, `make` (as `gmake`), `rustup`, `rpiboot`, `mtools`, `tio`, `tmux`,
-`dtc`; for ASPIS's boots in QEMU also `qemu`, `docker` and `colima`. Everything built goes in `build/`,
-which git ignores.
+`dtc`; for ASPIS's boots in QEMU also `qemu`, `docker` and `colima`. Everything built or fetched goes in `build/`,
+which git ignores. "Pinned" is one exact version, by its commit and checksum, which the script holds.
 
 | What | How | Gives |
 | --- | --- | --- |
 | Pi firmware, pinned | [`tools/firmware.sh`](../tools/firmware.sh) | `build/firmware/` |
 | The bench program | [`bench/build.sh`](../bench/build.sh) | `build/bench/`, a boot folder |
 | Trusted Firmware-A (TF-A), pinned | [`tools/tfa.sh`](../tools/tfa.sh) | `build/bl31.bin`, 41 kB, a release build |
+| What signs, and the Pi 4's bootloader, pinned | [`tools/usbboot.sh`](../tools/usbboot.sh) | `build/usbboot/`, four files of Raspberry Pi's `usbboot` and `rpi-eeprom` |
 | A boot folder of any program | [`tools/bootimg.sh`](../tools/bootimg.sh) | the program, TF-A and the Pi firmware in one `boot.img` |
 | The Pi 400's bootloader, with our settings | [`tools/eeprom.sh`](../tools/eeprom.sh) | `build/eeprom/`, a boot folder that flashes it ([how](rig.md#signed-boot)) |
 | An SD card that starts the Pi 400 by itself | [`tools/card.py`](../tools/card.py) | `build/card/`, and the commands that write it ([how](rig.md#the-sd-card)) |
@@ -19,8 +20,8 @@ which git ignores.
 
 **Every `boot.img` is signed** with `.secrets/dev.pem`, which git ignores and `tools/eeprom.sh` makes if there is
 none. A new key has to be flashed before the board takes what it signs. It is for development: its hash never
-goes in OTP. The signing scripts are `usbboot`'s, in `~/src`; the one for the EEPROM needs `pycryptodomex`, which
-`tools/eeprom.sh` installs in `build/venv/`.
+goes in OTP. The signing scripts are Raspberry Pi's, in `build/usbboot/`; the one for the EEPROM needs `pycryptodomex`,
+which `tools/eeprom.sh` installs in `build/venv/`.
 
 **The same sources give the same `boot.img`,** byte for byte, in whichever folder they are built (ADR 0038,
 rule 1), so anyone can rebuild one and compare. Tried on 2026-12-29 with both of ASPIS's builds, from two folders
@@ -134,14 +135,3 @@ A row takes about a minute, and a few minutes more when something has to be buil
   older branch stops at its first boot.
 - **What they are good for here:** the drivers of QEMU's devices, and whatever a change moves in code
   that the Pi's drivers share with them. Nothing in QEMU has the Pi's devices.
-
-## Upstream sources
-
-In `~/src`, as last built or read:
-
-| Folder | Commit |
-| --- | --- |
-| `trusted-firmware-a` | `87cc230`, 2026-11-26, with its submodule `contrib/dtc` |
-| `usbboot` | `7def881`, 2026-12-11 |
-| `raspberrypi-documentation` (`documentation/asciidoc/computers` only) | `691dd27`, 2026-12-15 |
-| `raspberrypi-tools` (`armstubs` only) | `439b619`, 2022-07-11 |

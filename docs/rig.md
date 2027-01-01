@@ -81,7 +81,7 @@ when they start, so it counts once.
 - **Everything goes in one `boot.img`,** a FAT16 image, with `boot_ramdisk=1` in a `config.txt`
   beside it. With loose files the transfer stops after `start4.elf` and `fixup4.dat`.
 - **`rpiboot` insists on a first-stage file,** which this boot never sends: an empty
-  `bootcode4.bin` does. The ones in `usbboot`'s `recovery` folders flash the EEPROM.
+  `bootcode4.bin` does. The ones in the `recovery` folders of a clone of `usbboot` flash the EEPROM.
 - **3 s after it has power the bootloader begins to load,** from the card or, if nothing on it boots, over USB, where
   a 16 MB `boot.img` takes 2 s.
 - **The bootloader and `start4.elf` log to serial** (`BOOT_UART=1`, `uart_2ndstage=1`): what each
@@ -190,7 +190,7 @@ tools/install.sh keep                       # makes the other one the normal one
 ```bash
 cd aspis
 export PATH=/opt/homebrew/opt/rustup/bin:$PATH                   # brew's rustup isn't on the PATH
-export SIGN_KEY=../.secrets/dev.pem USBBOOT=~/src/usbboot        # for a board that asks for signatures
+export SIGN_KEY=../.secrets/dev.pem USBBOOT=../build/usbboot     # for a board that asks for signatures
 tools/rpi4/build.sh test
 tools/rpi4/install.py build/rpi4/aspis-test
 ```

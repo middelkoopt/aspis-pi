@@ -11,13 +11,12 @@
 # Makes the key, .secrets/dev.pem, if there is none. It is for development: its hash never goes in OTP.
 set -eu
 cd "$(dirname "$0")/.."
-usbboot=${USBBOOT:-$HOME/src/usbboot}
-release=$usbboot/rpi-eeprom/firmware-2711/latest/pieeprom-2026-10-30.bin
-sum=6abfaea480f93da47a790f89751ed45d3af6e88ee8fb337d4eb62ad125ca3e8a
+usbboot=$PWD/build/usbboot
+release=$usbboot/pieeprom.bin
 key=.secrets/dev.pem
 out=build/eeprom-image
 [ "${1:-}" = signed ] || [ "${1:-}" = plain ] || { echo "usage: tools/eeprom.sh signed|plain" >&2; exit 1; }
-echo "$sum  $release" | shasum -a 256 -c - >/dev/null || { echo "$release: wrong checksum" >&2; exit 1; }
+tools/usbboot.sh
 if [ ! -e $key ]; then
 	mkdir -p -m 700 .secrets
 	(umask 077 && openssl genrsa -out $key 2048)

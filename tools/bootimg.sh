@@ -11,7 +11,7 @@ export LC_ALL=C # the order of *
 prog=$(realpath "$1")
 initfs=${INITFS:+$(realpath "$INITFS")}
 eeprom=${EEPROM:+$(realpath "$EEPROM")}
-digest=${USBBOOT:-$HOME/src/usbboot}/tools/rpi-eeprom-digest
+digest=build/usbboot/tools/rpi-eeprom-digest
 mkdir -p "$2"
 out=$(realpath "$2")
 shift 2
@@ -20,6 +20,7 @@ key=.secrets/dev.pem
 [ -e $key ] || { echo "no $key to sign with: tools/eeprom.sh makes one" >&2; exit 1; }
 tools/firmware.sh
 tools/tfa.sh
+tools/usbboot.sh
 fw=build/firmware files=$out/files
 rm -rf "$files" "$out/boot.img" "$out/boot.sig"
 mkdir -p "$files/overlays"

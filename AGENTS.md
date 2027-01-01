@@ -198,7 +198,7 @@ owns it.
 
 - **OTP is permanent.** Nothing that writes it (`program_pubkey`, `program_rpiboot_gpio`,
   `program_jtag_lock`, `program_arb`) runs without the human's yes to that one step.
-- **The `bootcode4.bin` files in `~/src/usbboot` flash the Pi's EEPROM.** Boot folders carry an
+- **The `bootcode4.bin` files in a clone of `usbboot` flash the Pi's EEPROM.** Boot folders carry an
   empty one. See [`docs/rig.md`](docs/rig.md#loading).
 - **The PiUART's switch stays off, its pin 1 on the Pi's pin 1;** two of the pins it covers carry
   5 V. Unplug the Pi 400 before moving it. See [`docs/rig.md`](docs/rig.md).
