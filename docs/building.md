@@ -93,7 +93,8 @@ shard stops at the first test file that fails, and leaves out the rest: run it a
 - **What boots in QEMU:** [`tools/qemu.sh`](../tools/qemu.sh)` test --qemu --shard 1/3`, to `3/3`, 17 to 25
   minutes each; or [single rows](#one-boot-in-qemu). ASPIS's CI runs them on every pull request.
 - **Disk:** begin with 45 GB free. A run writes some 35 GB, and `tools/suite.sh` stops a part at less than 8.
-  `aspis/target/debug/incremental`, the compiler's cache, is safe to delete, and grows to 18 GB.
+  [`tools/clean.sh`](../tools/clean.sh)` all` before it makes room: cargo never deletes what it compiled for other versions
+  and options, and `aspis/` grows past 80 GB. `tools/suite.sh` itself deletes QEMU's disk images at the end, if all passed.
 
 ### Fuzzing one target
 

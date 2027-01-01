@@ -42,5 +42,7 @@ part fuzz-replay 20 aspis cargo xtask fuzz replay entropy-core
 for i in 1 2 3 4; do part host$i 75 aspis cargo xtask test --host --shard $i/4; done
 part lint 45 aspis cargo xtask lint
 for i in 1 2 3; do part qemu$i 180 . tools/qemu.sh test --qemu --shard $i/3; done
+# What QEMU leaves may say why a part failed.
+grep -qE 'FAILED|NOT RUN' "$results" || tools/clean.sh >>"$results" 2>&1
 echo "end $(date '+%F %T')" >>"$results"
 cat "$results"
