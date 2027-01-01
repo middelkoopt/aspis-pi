@@ -24,7 +24,7 @@ with and without a card.
 **Not run:** an hour of `usb-requests` on the last code; whether a pasted passphrase leaves a copy in the memory of `unlock` or
 `usb-console`.
 
-**Checkouts:** `aspis/` is on `rpi4-usb`, and the worktree `worktrees/pi4-boot` is on `pi4-boot`, with nothing built in it. `rpi4-usb`
+**Checkouts:** `aspis/` is on `rpi4`, and the worktree `worktrees/pi4-boot` is on `pi4-boot`, with nothing built in it. `rpi4`
 is what #96 has (`58a56743`), with the small points of her review. [What to mind with two](docs/building.md#aspis).
 
 Signed boot is on for the Pi 400, and no OTP is written ([signed boot](docs/rig.md#signed-boot)).

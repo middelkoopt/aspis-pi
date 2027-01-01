@@ -50,6 +50,8 @@ the loader, `rng200` and the SD card first, then the rest once she says that `ma
   projects. *Its terms are to be looked up.*
 - **`emmc2` against the SD Association's [current specifications](https://www.sdcard.org/downloads/pls/),** whose terms the human has
   to accept: it was written from version 3, read from mirrors.
+- **One copy of the tools that ASPIS has too:** `bootimg.sh`, `card.py`, `firmware.sh` and `tfa.sh` are in `tools/` here and in
+  its `tools/rpi4`, and differ. Once she has taken that part, ours go, and what calls them uses ASPIS's.
 
 ## Trust
 
@@ -98,7 +100,7 @@ The rig as it is: [`docs/rig.md`](docs/rig.md). For the Zero, when it is needed:
 [As built](docs/rig.md#the-sd-card), the Pi's bootloader chooses, and each system is a whole `boot.img`: firmware, Trusted
 Firmware-A, loader, kernel and programs, under one signature. What isn't built:
 
-- **[ASPIS updates itself](#aspis-updates-itself),** and keeps the system that it runs once that works.
+- **[ASPIS takes a new system by itself](#aspis-updates-itself),** without `bench`.
 - **A minimum version, against a rollback:** an attack by an older system that we signed and that has a known hole.
   Each system has a number, and our loader refuses to go on if its own is below the least that the board takes. That
   number goes up only after an upgrade is kept, or the old system couldn't come back.
