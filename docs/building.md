@@ -71,6 +71,9 @@ cargo clippy --locked --release -p aspis-rpi4 --features loader --bins --target 
 ```
 
 - **Run cargo inside `aspis/`,** or `rustup` doesn't see the pinned version and installs the newest.
+- **Another branch beside it is a git worktree in `worktrees/`,** named after the branch: in `aspis/`,
+  `git worktree add ../worktrees/pi4-boot pi4-boot`, and `git worktree remove` once it is merged. Before a `git worktree move`
+  delete its `build/` and `target/`, which keep the old path.
 - **Give each checkout a build folder of its own.** With one `CARGO_TARGET_DIR` for two worktrees, cargo tests one branch's code with
   the other's tests, and both passes and failures mean nothing.
 - **In `fuzz/`, `CARGO_TARGET_DIR=$PWD/build/fuzz/target-host`** for a plain `cargo test`: it would write 5 GB into `fuzz/target` otherwise.
