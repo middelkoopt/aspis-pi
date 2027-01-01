@@ -12,3 +12,7 @@
   EEPROM updates, booting a Zero over USB.
 - [`docs/lab.md`](../../stage0/docs/lab.md) — the human's lab: a second Pi 400 (`k400`), with
   network boot, remote power and a serial console; and why serial between powered boards is risky.
+
+**Raspberry Pi's own documentation is in `~/src/raspberrypi-documentation`,** to search all at once; the pages are in
+`documentation/asciidoc/computers` ([online](https://www.raspberrypi.com/documentation/computers/)). Run `git pull` there first.
+It is good for the bootloader, `config.txt`, starting a system once, and OTP, and has next to nothing for writing a driver.
