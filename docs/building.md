@@ -9,7 +9,7 @@ which git ignores. "Pinned" is one exact version, by its commit and checksum, wh
 | What | How | Gives |
 | --- | --- | --- |
 | Pi firmware, pinned | [`tools/firmware.sh`](../tools/firmware.sh) | `build/firmware/` |
-| The bench program | [`bench/build.sh`](../bench/build.sh) | `build/bench/`, a boot folder |
+| The bench program, whose source is ASPIS's `tools/rpi4/bench` | [`tools/bench.sh`](../tools/bench.sh) | `build/bench/`, a boot folder |
 | Trusted Firmware-A (TF-A), pinned | [`tools/tfa.sh`](../tools/tfa.sh) | `build/bl31.bin`, 41 kB, a release build |
 | What signs, and the Pi 4's bootloader, pinned | [`tools/usbboot.sh`](../tools/usbboot.sh) | `build/usbboot/`, four files of Raspberry Pi's `usbboot` and `rpi-eeprom` |
 | A boot folder of any program | [`tools/bootimg.sh`](../tools/bootimg.sh) | the program, TF-A and the Pi firmware in one `boot.img` |
@@ -40,12 +40,12 @@ files twice too.*
 
 **`bench` is linked for 0 and runs at `0x80000`, with nothing to relocate it.** Code
 that finds things relative to itself works; an address the linker stored in a table (`.got`) is
-`0x80000` too low, and a core started there dies without a word. `bench/build.sh` refuses a program
+`0x80000` too low, and a core started there dies without a word. `tools/bench.sh` refuses a program
 with a `.got`: declare the symbols in it hidden.
 
 ## ASPIS
 
-Our clone is `aspis/`, in this folder and ignored by its git, on the branch `rpi4-usb`, which is what pull request #96 has:
+Our clone is `aspis/`, in this folder and ignored by its git, on the branch `rpi4`, which is what pull request #96 has:
 
 ```bash
 git clone https://github.com/middelkoopt/ASPIS aspis    # the human's fork; nckroy/ASPIS is upstream

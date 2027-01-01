@@ -48,5 +48,5 @@ else
 fi
 echo "settings:"
 rpi-eeprom-config $out/pieeprom.bin
-[ -e build/bench.bin ] || bench/build.sh >/dev/null
+[ -e build/bench.bin ] || tools/bench.sh >/dev/null
 EEPROM=$out/pieeprom.bin tools/bootimg.sh build/bench.bin build/eeprom

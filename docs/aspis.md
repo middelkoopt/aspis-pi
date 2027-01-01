@@ -346,7 +346,7 @@ The board's name, `raspberrypi,400`, isn't in the kernel's table of timings, whi
 ### The SD card's controller
 
 An SD Host Controller 3.0, as the SD Association specifies it (Part A2). Read with
-[`bench/sd.c`](../bench/sd.c) on 2026-12-28, with a card of 128 GB.
+[`bench`](rig.md#bench)'s `sd.c` on 2026-12-28, with a card of 128 GB.
 
 - **"Card inserted" is always set,** with an empty slot too: the controller says that its slot is for a
   soldered chip (Capabilities, bits 31-30), and Raspberry Pi's device tree has `broken-cd`. A card is
@@ -379,7 +379,7 @@ An SD Host Controller 3.0, as the SD Association specifies it (Part A2). Read wi
 
 Synopsys's DWC2, version 2.80a, which has no public manual. What is known of its registers is from
 [TinyUSB](https://github.com/hathach/tinyusb/tree/master/src/portable/synopsys/dwc2) (MIT). Run as a USB device with
-[`bench/usb.c`](../bench/usb.c) on 2026-12-29.
+[`bench`](rig.md#bench)'s `usb.c` on 2026-12-29.
 
 - **It has no power when our program starts,** though the board was just loaded through it. The Pi's firmware turns it
   on when asked through its mailbox (property `0x00028001`, device 3), in 25 ms.

@@ -49,7 +49,7 @@ The Pi 400's bootloader, in its EEPROM, looks at the SD card, then waits on USB 
 only what [our key signed](#signed-boot), and logs to serial (`BOOT_UART=1`). No OTP is changed.
 
 ```bash
-bench/build.sh
+tools/bench.sh
 tools/load.sh build/bench      # then tools/to-usb.sh, or replug the Pi 400's USB-C cable without its SD card
 ```
 
@@ -72,7 +72,7 @@ when they start, so it counts once.
 - **The watchdog.** [ASPIS's own](aspis.md#when-aspis-hangs-or-panics) resets the board when ASPIS hangs or panics. The
   firmware has one too: with `kernel_watchdog_timeout=15` in `config.txt` the board resets 15 s after the program
   starts, whatever it does by then, unless the program turns it off. For `bench`:
-  `bench/build.sh kernel_watchdog_timeout=15`.
+  `tools/bench.sh kernel_watchdog_timeout=15`.
 - **A replug,** for all else, by hand: the hub can't cut the Pi 400's power. `uhubctl` says that its port is off,
   and the Pi 400 runs on.
 
@@ -134,7 +134,7 @@ tools/load.sh build/eeprom                                       # then reboot a
 
 ### Bench
 
-[`bench/`](../bench) is a program that runs in place of ASPIS, to learn a device before its driver is
+`bench`, in `aspis/tools/rpi4/bench`, is a program that runs in place of ASPIS, to learn a device before its driver is
 written and to get the board ready; nothing that ships uses it. It prints the `psci` node, starts a second
 core, then prints a line a second and blinks the power light (GPIO 42). On the console:
 
@@ -242,7 +242,7 @@ What starts when something is wrong, as tried on 2026-12-30:
 ## The Zero 2 W
 
 Not needed for any of this; kept for what the PiUART can't do: JTAG, a USB disk for the Pi 400, and
-listening unattended. stage0 installed it, and [`zero/setup.sh`](../zero/setup.sh) made it a serial
+listening unattended. stage0 installed it, and [`tools/zero-setup.sh`](../tools/zero-setup.sh) made it a serial
 listener with OpenOCD. Its UART passed a loopback test; nothing has been wired to it.
 
 - **Log in:** `ssh -i ../stage0/var/ssh/id_ed25519 root@zero.local`, by Wi-Fi. If the name fails, it

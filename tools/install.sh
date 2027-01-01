@@ -26,7 +26,7 @@ type_at_bench() { # key, what it says at the end
 	tail -n +$mark "$log" | tr -d '\r' | grep -aE 'written|refused|system|read back|failed|: (done|stopped)' | cut -c12-160
 	heard "$2: done"
 }
-bench/build.sh >/dev/null
+tools/bench.sh >/dev/null
 if [ "$1" = keep ]; then
 	tools/run.sh build/bench 'bench 1:' 90 >/dev/null
 	type_at_bench N 'sd swap'
